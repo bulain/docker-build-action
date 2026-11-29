@@ -185,8 +185,18 @@ package_install_dir() {
   # 上游源码包自带的属主会经 tar 解压、cp -a 带进安装树，目标机以 root 解压时原样还原
   chown -R root:root "$prefix"
 
+  # 可复现打包：固定属主与时间戳（SOURCE_DATE_EPOCH，默认 0），条目按名排序。
+  # --sort=name 需要 tar >= 1.28；el7 是 1.26，探测失败时退回文件系统顺序。
+  local epoch="${SOURCE_DATE_EPOCH:-0}"
+  local tar_opts=(--owner=0 --group=0 --numeric-owner --mtime="@${epoch}")
+  if tar --sort=name -cf /dev/null --files-from /dev/null 2>/dev/null; then
+    tar_opts+=(--sort=name)
+  else
+    log "tar 不支持 --sort=name（< 1.28），条目顺序不可控"
+  fi
+
   mkdir -p "$outdir"
-  tar -czf "$outdir/$file" -C "$base" "$rel"
+  tar "${tar_opts[@]}" -czf "$outdir/$file" -C "$base" "$rel"
   (cd "$outdir" && sha256sum "$file" > "$file.sha256")
 
   cat > "$outdir/manifest.env" <<EOF

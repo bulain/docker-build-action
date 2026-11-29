@@ -204,6 +204,9 @@ docs/adr/                      关键决策记录
   供应链完整性依赖 HTTPS 与上游站点信任。
 - 静态植入：`readelf -d` 的 NEEDED 中不得出现 libssl/libcrypto/libpcre2/libz/libcrypt。
 - 冒烟：`nginx -V` / `valkey-server --version`。
+- 打包可复现：统一属主后 tar 固定 `--owner/--group/--numeric-owner` 与 `--mtime`
+  （取 `SOURCE_DATE_EPOCH`，默认 0），tar ≥ 1.28 时再加 `--sort=name`；同一构建环境
+  重跑得到逐字节相同的 tar.gz（el7 的 tar 1.26 无 `--sort=name`，只保证时间戳与属主一致）。
 - 打包后生成 sha256，随产物一起上传。
 
 ## 静态检查与测试
