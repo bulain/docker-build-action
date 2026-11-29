@@ -50,6 +50,7 @@ Percona 官网下载慢，`scripts/upstream-percona.sh` 把 Percona Server / Xtr
   percona-toolkit）可指定 `version` / `force`，全量入口 `upstream-percona.yml` 只支持 `force`。
 - OSS 路径：`oss://{bucket}/linux/{原始文件名}` + 同名 `.sha256`。
 - 校验：Percona 不提供校验文件，`.sha256` 由脚本首次下载后自算（非官方值），重跑时与远端比对、不一致则告警。
+  下载后先做 `gzip -t` 完整性自检，拒绝 HTML 错误页；续传前按文件头丢弃错格式残片。
 - 本地跑：`OSS_BUCKET=... OSS_ENDPOINT=... scripts/upstream-percona.sh --dry-run`（预演），
   去掉 `--dry-run` 前需 `ossutil` 可用且凭证就绪（环境变量或 `~/.ossutilconfig`）。
 
@@ -72,6 +73,9 @@ opentelemetry-javaagent、aliyun-ossutil、apache-maven 同样只从 GitHub / �
 - 校验：下载原件后按上游 `SHA256SUMS`（或 grafana.com API 给出的 sha256）校验，不通过即失败；apache-maven 官方只给
   裸 sha512 边车（`checksums.bare`），驱动按 sha512 强校验；dameng-exporter、opentelemetry-javaagent、aliyun-ossutil
   上游无哈希文件，告警后自算 sha256（同 middleware 的 rabbitmq）。
+- 完整性兜底：没有官方哈希可用的组件，上传前按扩展名做归档完整性自检（`gzip -t` / `xz -t` / `unzip -t`），
+  拦截 HTTP 200 的 HTML 错误页；断点续传前先按文件头魔数丢弃错格式残片。中间件与 JDK 通道共用同一实现
+  （`scripts/lib/archive.sh`）。
 - 本地验证：`scripts/<name>.sh --local <dir>` 从目录读取上游资产，结果写到 `out/monitoring/packages/`，不联网、不上传。
 
 决策与取舍见 `docs/adr/0004-monitoring-upstream-mirror.md`。
@@ -132,6 +136,7 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
 ```
 config.yaml                    唯一配置源
 scripts/common.sh              源配置、下载校验、静态植入校验、打包
+scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
 scripts/openresty.sh           OpenResty 构建（同样静态植入）
 scripts/valkey.sh              valkey 构建
@@ -182,6 +187,8 @@ scripts/gen_matrix.py          config.yaml -> Actions matrix
 .github/workflows/middleware.yml       中间件全量镜像入口
 .github/workflows/_jdk.yml             JDK 镜像可复用工作流
 .github/workflows/temurin.yml          JDK 全量镜像入口（temurin8/17/21/25.yml 为单组件入口）
+.github/workflows/lint.yml             push / PR 触发的 actionlint + shellcheck + pytest
+tests/                         pytest 离线测试（矩阵 / 解析器 / dry-run）与 requirements.txt
 GLOSSARY.md                    术语
 docs/adr/                      关键决策记录
 ```
@@ -194,6 +201,18 @@ docs/adr/                      关键决策记录
 - 静态植入：`readelf -d` 的 NEEDED 中不得出现 libssl/libcrypto/libpcre2/libz/libcrypt。
 - 冒烟：`nginx -V` / `valkey-server --version`。
 - 打包后生成 sha256，随产物一起上传。
+
+## 静态检查与测试
+
+push 到 `master` 与 PR 触发 `.github/workflows/lint.yml`：actionlint 校验全部 workflow，
+shellcheck（`-S warning -x`）检查 `scripts/` 下的 bash，`py_compile` + pytest 跑离线用例
+（`tests/`：矩阵生成、镜像清单解析、归档完整性兜底、全量 dry-run 冒烟）。本地同样可跑：
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r tests/requirements.txt
+.venv/bin/python -m pytest -q tests
+```
 
 ## 已知限制
 

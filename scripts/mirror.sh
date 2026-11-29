@@ -31,6 +31,9 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 
+# shellcheck source=lib/archive.sh
+. "$SCRIPT_DIR/lib/archive.sh"
+
 log() { printf '[mirror] %s\n' "$*" >&2; }
 die() { printf '[mirror] ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -253,21 +256,30 @@ publish_one() {
   if [ -n "$local_dir" ]; then
     [ -f "$local_dir/$source_name" ] || die "--local 目录里没有 $source_name"
     cp -f "$local_dir/$source_name" "$src_asset"
-  elif [ ! -s "$src_asset" ]; then
-    download "$url" "$src_asset"
   else
-    log "复用已下载文件: ${src_asset##*/}"
+    # 上一轮失败的残片只有在文件头仍是同类归档时才可续传；HTML 错误页先丢掉
+    if [ -s "$src_asset" ] && ! archive_header_ok "$src_asset"; then
+      log "丢弃内容不符的未完成下载（上游可能返回了错误页）: ${src_asset##*/}"
+      rm -f "$src_asset"
+    fi
+    if [ ! -s "$src_asset" ]; then
+      download "$url" "$src_asset"
+    else
+      log "复用已下载文件: ${src_asset##*/}"
+    fi
   fi
 
   # 校验对象永远是下载源（转换前的上游原件），不是转换产物
-  local checksums note
+  local checksums note verified="false"
   if [ "$expected_hash" != "-" ]; then
     verify_expected "$src_asset" "$expected_hash" "$source_name" "$algorithm"
+    verified="true"
     log "官方 ${algorithm} 校验通过: $source_name"
   elif [ -n "$local_dir" ]; then
     # 离线模式：把上游同名的官方校验文件一起放进目录才校验
     if [ "$checksums_url" != "-" ] && checksums=$(fetch_checksums "file://$local_dir/$(basename "$checksums_url")"); then
       verify_official "$src_asset" "$checksums" "$source_name" "$algorithm"
+      verified="true"
       log "官方 ${algorithm} 校验通过: $source_name"
     else
       log "警告: 本地模式无官方哈希来源，跳过校验: $source_name"
@@ -275,6 +287,7 @@ publish_one() {
   elif [ "$checksums_url" != "-" ]; then
     if checksums=$(fetch_checksums "$checksums_url"); then
       verify_official "$src_asset" "$checksums" "$source_name" "$algorithm"
+      verified="true"
       log "官方 ${algorithm} 校验通过: $source_name"
     elif [ "$skip_checksums" = "true" ]; then
       log "警告: 拿不到校验文件，跳过校验（--skip-checksums）"
@@ -285,6 +298,17 @@ publish_one() {
     # 上游只有 GPG .asc 签名或什么都没有的组件（rabbitmq、VictoriaMetrics 系等），
     # 没有可下发的哈希文件；grafana 的 API sha256 走 expected_hash，不落到这里
     log "警告: ${source_name} 没有独立校验文件，跳过校验"
+  fi
+
+  # 没有官方哈希兜底时，至少拦住 HTTP 200 的 HTML 错误页，别把它原样传上 OSS
+  if [ "$verified" != "true" ]; then
+    if [ -n "$(archive_kind "$src_asset")" ]; then
+      check_archive_integrity "$src_asset" \
+        || die "${source_name} 归档完整性自检失败（上游可能返回了错误页）"
+      log "归档完整性自检通过: $source_name"
+    else
+      log "非归档文件，跳过完整性自检: $source_name"
+    fi
   fi
 
   if [ "$transform" != "-" ]; then

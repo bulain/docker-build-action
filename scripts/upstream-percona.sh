@@ -21,6 +21,9 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 
+# shellcheck source=lib/archive.sh
+. "$SCRIPT_DIR/lib/archive.sh"
+
 log() { printf '[upstream] %s\n' "$*" >&2; }
 die() { printf '[upstream] ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -131,8 +134,17 @@ sync_one() {
     return 0
   fi
 
+  if [ -s "$dest" ] && ! archive_header_ok "$dest"; then
+    log "丢弃内容不符的未完成下载（上游可能返回了错误页）: $filename"
+    rm -f "$dest"
+  fi
   download "$url" "$dest" || return 1
   [ -s "$dest" ] || { log "下载结果为空: $filename"; return 1; }
+  check_archive_integrity "$dest" || {
+    log "归档完整性自检失败（上游可能返回了错误页）: $filename"
+    rm -f "$dest"
+    return 1
+  }
 
   local sha
   sha=$(sha_of "$dest")

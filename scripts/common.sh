@@ -8,6 +8,9 @@
 
 set -euo pipefail
 
+# shellcheck source=lib/archive.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/archive.sh"
+
 log() { printf '[build] %s\n' "$*" >&2; }
 die() { printf '[build] ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -92,17 +95,6 @@ ensure_curl() {
   else
     dnf_retry install curl-minimal || dnf_retry install curl
   fi
-}
-
-# check_archive_integrity <file>
-# 上游偶发返回 HTML 错误页但 HTTP 200，curl -f 拦不住；按扩展名做整包完整性测试。
-check_archive_integrity() {
-  local file="$1"
-  case "$file" in
-    *.tar.gz|*.tgz) gzip -t "$file" >/dev/null 2>&1 ;;
-    *.tar.xz|*.txz) xz -t "$file" >/dev/null 2>&1 ;;
-    *) return 0 ;;
-  esac
 }
 
 # fetch_source <url> <dest> <显示名>

@@ -1,0 +1,55 @@
+name: lint
+
+# push 到 master 与 PR 时做静态检查与离线测试，不访问 OSS 与上游 API。
+# 构建与镜像入口仍只支持 workflow_dispatch。
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: actionlint
+        run: |
+          set -euo pipefail
+          version=1.7.12
+          sha256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          # run 块里的风格问题交给下面的 shellcheck，这里只校验 workflow 结构
+          "$RUNNER_TEMP/actionlint" -shellcheck= -color
+
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          command -v shellcheck >/dev/null 2>&1 \
+            || { sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck; }
+          shellcheck --version
+          shellcheck -S warning -x scripts/*.sh scripts/lib/*.sh scripts/transforms/*.sh
+
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 语法检查（py_compile）
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/*.py tests/*.py
+
+      - name: pytest
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r tests/requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q tests

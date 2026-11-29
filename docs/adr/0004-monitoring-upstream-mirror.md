@@ -50,6 +50,11 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 > apache-maven 只给裸 sha512 边车（`checksums.bare: true`），resolver 取裸哈希走
 > expected_hash 通道，驱动相应支持 sha512sum。
 
+> 更新（2026-11，完整性兜底）：没有官方哈希可用的组件与 Percona 通道，下载后、上传前按扩展名
+> 做归档完整性自检（`gzip -t` / `xz -t` / `unzip -t`）；`--continue-at -` 续传前先按文件头魔数
+> 丢弃 HTML 错误页等错格式残片，避免在错误页上续传出结构错误的包。实现集中在
+> `scripts/lib/archive.sh`，由 `common.sh` / `mirror.sh` / `upstream-percona.sh` 共用。
+
 ## 相关
 
 - `config.yaml` 的 `monitoring` 段
