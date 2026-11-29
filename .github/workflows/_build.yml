@@ -34,10 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: 准备 PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
+      - uses: ./.github/actions/prepare-pyyaml
 
       - name: 校验包名
         env:
@@ -133,18 +130,7 @@ jobs:
             "${{ matrix.image }}" \
             bash "/workspace/scripts/$PKG.sh"
 
-      - name: 安装 ossutil
-        run: |
-          set -euo pipefail
-          arch=$([ "${{ matrix.arch }}" = "arm64" ] && echo arm64 || echo amd64)
-          version=2.4.0
-          mkdir -p "$RUNNER_TEMP/ossutil"
-          curl -fsSL -o "$RUNNER_TEMP/ossutil.zip" \
-            "https://gosspublic.alicdn.com/ossutil/v2/${version}/ossutil-${version}-linux-${arch}.zip"
-          unzip -q -o "$RUNNER_TEMP/ossutil.zip" -d "$RUNNER_TEMP/ossutil"
-          ossutil=$(find "$RUNNER_TEMP/ossutil" -type f -name ossutil | head -n1)
-          chmod +x "$ossutil"
-          echo "OSSUTIL=$ossutil" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/install-ossutil
 
       - name: 上传到阿里云 OSS
         env:

@@ -1,14 +1,19 @@
-name: mirror-middleware
+name: mirror-upstream
 
-# 可复用工作流：把中间件/基础服务的上游发布件镜像到 OSS。不编译，见 docs/adr/0005。
-# 由各组件入口（silo.yml 等）与 middleware.yml（全量）调用。
-# 与 _monitoring.yml 共用 scripts/mirror.sh，只靠 config.yaml 的段名区分通道。
+# 可复用工作流：把上游发布件镜像到 OSS，段名决定处理 config.yaml 的哪一段
+# （monitoring / middleware / jdk）。不编译，见 docs/adr/0004、docs/adr/0005、
+# docs/adr/0006。由各组件入口（alertmanager.yml、silo.yml、temurin21.yml 等）
+# 与全量入口（monitoring.yml、middleware.yml、temurin.yml）调用。
 
 on:
   workflow_call:
     inputs:
+      section:
+        description: "config.yaml 的镜像段：monitoring / middleware / jdk"
+        required: true
+        type: string
       components:
-        description: "空格分隔的组件名；留空表示全部"
+        description: "空格分隔的组件名；留空表示该段全部"
         required: false
         type: string
         default: ""
@@ -27,25 +32,26 @@ jobs:
     # 同通道串行执行：并行 force 会竞争同一 OSS key（文件与 .sha256 可能短暂不一致）；
     # 排队中再来新 run 会顶掉旧的等待者，手动触发场景可接受
     concurrency:
-      group: oss-mirror-middleware
+      group: oss-mirror-${{ inputs.section }}
       cancel-in-progress: false
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
 
-      - name: 准备 PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
-          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/prepare-pyyaml
 
-      - name: 校验组件名
+      - name: 校验段名与组件名
         env:
+          SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
         run: |
           set -euo pipefail
-          # 组件名会拼成 scripts/<name>.sh，只接受白名单里的值
-          allowed=$("$RUNNER_TEMP/venv/bin/python" -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["middleware"]["components"]))')
+          # 段名决定 config.yaml 取值与输出通道，组件名会拼成 scripts/<name>.sh，都只接受白名单
+          case "$SECTION" in
+            monitoring | middleware | jdk) ;;
+            *) echo "未知镜像段: ${SECTION:-<空>}（可选 monitoring / middleware / jdk）" >&2; exit 1 ;;
+          esac
+          allowed=$("$PYTHON" -c 'import sys,yaml; print(" ".join(yaml.safe_load(open("config.yaml"))[sys.argv[1]]["components"]))' "$SECTION")
           for c in $COMPONENTS; do
             case " $allowed " in
               *" $c "*) ;;
@@ -55,33 +61,24 @@ jobs:
 
       - name: 安装 minimal 自制依赖
         # 仅 MySQL 需要自制 minimal；其他组件原样镜像，无需 strip / xz 工具
-        if: inputs.components == '' || contains(inputs.components, 'mysql')
+        if: inputs.section == 'middleware' && (inputs.components == '' || contains(inputs.components, 'mysql'))
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq binutils-aarch64-linux-gnu xz-utils
 
-      - name: 安装 ossutil
-        run: |
-          set -euo pipefail
-          version=2.4.0
-          mkdir -p "$RUNNER_TEMP/ossutil"
-          curl -fsSL -o "$RUNNER_TEMP/ossutil.zip" \
-            "https://gosspublic.alicdn.com/ossutil/v2/${version}/ossutil-${version}-linux-amd64.zip"
-          unzip -q -o "$RUNNER_TEMP/ossutil.zip" -d "$RUNNER_TEMP/ossutil"
-          ossutil=$(find "$RUNNER_TEMP/ossutil" -type f -name ossutil | head -n1)
-          chmod +x "$ossutil"
-          echo "OSSUTIL=$ossutil" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/install-ossutil
 
       - name: 预演清单
         env:
+          SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
         run: |
           set -euo pipefail
           if [ -z "$COMPONENTS" ]; then
-            scripts/middleware.sh --all --dry-run
+            scripts/mirror.sh --section "$SECTION" --all --dry-run
           else
-            for c in $COMPONENTS; do scripts/middleware.sh "$c" --dry-run; done
+            for c in $COMPONENTS; do scripts/mirror.sh --section "$SECTION" "$c" --dry-run; done
           fi
 
       - name: 下载、校验并上传
@@ -93,11 +90,12 @@ jobs:
           OSS_REGION: ${{ secrets.OSS_REGION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force }}
+          SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
         run: |
           set -euo pipefail
           if [ -z "$COMPONENTS" ]; then
-            scripts/middleware.sh --all
+            scripts/mirror.sh --section "$SECTION" --all
           else
-            for c in $COMPONENTS; do scripts/middleware.sh "$c"; done
+            for c in $COMPONENTS; do scripts/mirror.sh --section "$SECTION" "$c"; done
           fi

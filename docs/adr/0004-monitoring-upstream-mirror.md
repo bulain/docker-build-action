@@ -62,5 +62,5 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 - `scripts/mirror.sh`（下载、校验、上传；泛化前名 `monitoring.sh`）
 - `scripts/monitoring.sh`（monitoring 段 shim 入口）
 - `scripts/<name>.sh`（组件入口，含 direct 直链组件）
-- `.github/workflows/_monitoring.yml`、`.github/workflows/monitoring.yml`
+- `.github/workflows/_mirror.yml`（`section: monitoring`）、`.github/workflows/monitoring.yml`
 - ADR 0005（同一套机制泛化到中间件组件）

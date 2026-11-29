@@ -30,4 +30,4 @@ Adoptium Temurin 的 JDK tarball 通过官方站点 <https://adoptium.net/temuri
 - `config.yaml` 的 `jdk` 段
 - `scripts/jdk.sh`（段入口）、`scripts/temurin8.sh` / `temurin17.sh` / `temurin21.sh` / `temurin25.sh`（组件入口）
 - `scripts/mirror.sh`、`scripts/mirror_resolve.py`（共用驱动与解析器，后者含 `catalog: adoptium`）
-- `.github/workflows/_jdk.yml`、`temurin.yml`、`temurin8.yml`、`temurin17.yml`、`temurin21.yml`、`temurin25.yml`
+- `.github/workflows/_mirror.yml`（`section: jdk`）、`temurin.yml`、`temurin8.yml`、`temurin17.yml`、`temurin21.yml`、`temurin25.yml`

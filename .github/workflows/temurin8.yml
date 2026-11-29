@@ -17,8 +17,9 @@ permissions:
 
 jobs:
   mirror:
-    uses: ./.github/workflows/_jdk.yml
+    uses: ./.github/workflows/_mirror.yml
     with:
+      section: jdk
       components: "temurin8"
       force: ${{ inputs.force || false }}
     secrets: inherit

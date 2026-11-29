@@ -17,8 +17,9 @@ permissions:
 
 jobs:
   mirror:
-    uses: ./.github/workflows/_middleware.yml
+    uses: ./.github/workflows/_mirror.yml
     with:
+      section: middleware
       components: "nexus"
       force: ${{ inputs.force || false }}
     secrets: inherit

@@ -1,0 +1,13 @@
+name: 准备 PyYAML
+description: 在 $RUNNER_TEMP/venv 建 venv 并安装 PyYAML，导出 PYTHON 环境变量
+
+runs:
+  using: composite
+  steps:
+    - name: 创建 venv 并安装 PyYAML
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
+        echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"

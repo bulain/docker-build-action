@@ -1,0 +1,30 @@
+name: 安装 ossutil
+description: 下载并解压 ossutil v2，导出 OSSUTIL 环境变量；版本号全仓库只在这里出现
+
+inputs:
+  version:
+    description: ossutil 版本
+    required: false
+    default: "2.4.0"
+
+runs:
+  using: composite
+  steps:
+    - name: 下载并解压
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          aarch64 | arm64) arch=arm64 ;;
+          *) arch=amd64 ;;
+        esac
+        dir="$RUNNER_TEMP/ossutil-${VERSION}-${arch}"
+        mkdir -p "$dir"
+        curl -fsSL -o "$RUNNER_TEMP/ossutil.zip" \
+          "https://gosspublic.alicdn.com/ossutil/v2/${VERSION}/ossutil-${VERSION}-linux-${arch}.zip"
+        unzip -q -o "$RUNNER_TEMP/ossutil.zip" -d "$dir"
+        ossutil=$(find "$dir" -type f -name ossutil | head -n1)
+        chmod +x "$ossutil"
+        echo "OSSUTIL=$ossutil" >> "$GITHUB_ENV"

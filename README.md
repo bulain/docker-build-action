@@ -180,14 +180,15 @@ scripts/gen_matrix.py          config.yaml -> Actions matrix
 .github/workflows/_upstream-percona.yml Percona 原件镜像可复用工作流
 .github/workflows/percona-{server,xtrabackup,toolkit}.yml Percona 单组件镜像入口
 .github/workflows/upstream-percona.yml Percona 全量镜像入口
-.github/workflows/_monitoring.yml      监控组件镜像可复用工作流
+.github/workflows/_mirror.yml          上游镜像可复用工作流（section 输入区分
+                                       monitoring / middleware / jdk 三段）
+.github/actions/prepare-pyyaml/        composite action：venv + PyYAML
+.github/actions/install-ossutil/       composite action：ossutil v2（版本号唯一出处）
 .github/workflows/<component>.yml      监控组件镜像入口（10 个）
 .github/workflows/monitoring.yml       监控组件全量镜像入口
-.github/workflows/_middleware.yml      中间件镜像可复用工作流（含 MySQL 交叉 strip 工具链）
 .github/workflows/<component>.yml      中间件镜像入口（silo / mcli / rustfs /
                                        rustfs-cli / rabbitmq-server / nacos-server / mysql / nexus）
-.github/workflows/middleware.yml       中间件全量镜像入口
-.github/workflows/_jdk.yml             JDK 镜像可复用工作流
+.github/workflows/middleware.yml       中间件全量镜像入口（含 MySQL 交叉 strip 工具链）
 .github/workflows/temurin.yml          JDK 全量镜像入口（temurin8/17/21/25.yml 为单组件入口）
 .github/workflows/lint.yml             push / PR 触发的 actionlint + shellcheck + pytest
 tests/                         pytest 离线测试（矩阵 / 解析器 / dry-run）与 requirements.txt
@@ -228,7 +229,8 @@ python3 -m venv .venv
 - HAProxy el7 只做 amd64：gcc 4.8.5 在 aarch64 上编译原子操作会 ICE。用 `arches_by_os.<os>` 可按档位收窄架构。
 - Orchestrator 用 `packages.<pkg>.go` 指定 Go SDK（按架构取官方 tarball，不校验哈希），
   源码包自带 vendor，构建不联网；cgo 依赖 gcc，产物动态依赖 glibc。
-- ossutil 固定 2.4.0，双架构、静态链接，可在宿主机直接运行。
+- ossutil 固定 v2（版本号只在 `.github/actions/install-ossutil/action.yml` 维护），
+  双架构、静态链接，可在宿主机直接运行。
 - 源码包、Go SDK 与 vendor 包不校验上游哈希（仅压缩包完整性自检）；上游被篡改或
   重打包时本仓库无法发现，供应链完整性依赖 HTTPS 与上游站点信任。
 

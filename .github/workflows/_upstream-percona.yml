@@ -37,11 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: 准备 PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
-          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/prepare-pyyaml
 
       - name: 校验组件名
         env:
@@ -55,17 +51,7 @@ jobs:
             *) echo "未知组件: $COMPONENT（可选: $allowed）" >&2; exit 1 ;;
           esac
 
-      - name: 安装 ossutil
-        run: |
-          set -euo pipefail
-          version=2.4.0
-          mkdir -p "$RUNNER_TEMP/ossutil"
-          curl -fsSL -o "$RUNNER_TEMP/ossutil.zip" \
-            "https://gosspublic.alicdn.com/ossutil/v2/${version}/ossutil-${version}-linux-amd64.zip"
-          unzip -q -o "$RUNNER_TEMP/ossutil.zip" -d "$RUNNER_TEMP/ossutil"
-          ossutil=$(find "$RUNNER_TEMP/ossutil" -type f -name ossutil | head -n1)
-          chmod +x "$ossutil"
-          echo "OSSUTIL=$ossutil" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/install-ossutil
 
       - name: 预演清单
         env:
