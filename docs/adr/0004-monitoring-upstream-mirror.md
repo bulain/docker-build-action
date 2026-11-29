@@ -14,7 +14,7 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 ## 决定
 
 - **分架构，不分档位**。这些产物是 Go 编译的静态二进制（grafana 是前端 + 少量 C 库，官方 tar.gz 同样跨发行版可用），一套 Linux 文件覆盖 el7–el10 与 Ubuntu。`monitoring.architectures` 默认 `[amd64, arm64]`；Grafana 数据源插件只有一份 zip，用 `single: true` 标注。
-- **一组件一脚本一 workflow**。与 `packages` 的约定一致，`scripts/<name>.sh` 是入口；共用逻辑在 `scripts/monitoring.sh`，配置解析在 `scripts/monitoring_resolve.py`，后者顺带查上游资产列表，每个 repo+tag 只查一次；请求带 `GITHUB_TOKEN`，否则匿名配额（60 次/小时）不够用。
+- **一组件一脚本一 workflow**。与 `packages` 的约定一致，`scripts/<name>.sh` 是入口；共用逻辑在 `scripts/mirror.sh`，配置解析在 `scripts/mirror_resolve.py`，后者顺带查上游资产列表，每个 repo+tag 只查一次；请求带 `GITHUB_TOKEN`，否则匿名配额（60 次/小时）不够用。
 - **官方校验必过**。每个组件声明 `checksums.url`，下载原件后按上游记录的 sha256 校验，不过就失败；`--skip-checksums` 只用于上游临时缺校验文件的排查。Grafana 走 grafana.com 的版本 API：同一份 API 响应同时给出包地址与 sha256，下载后按它校验。上游发布件若被重新打包，校验会失败，此时需要人工确认后升级版本。
 - **原样搬运，不解压不改名**。OSS 上的 key 默认就是上游资产名（`vmutils-linux-amd64-v1.156.0.tar.gz`、`victoriametrics-logs-datasource-v0.34.0.zip`，adapter 的资产本来没有扩展名就保持没有）。与参考目录 `ansible-deploy/files/linux` 的组织方式一致，目标机按需自行选择解压方式；zip 不必再转 tar.gz，也不需要 binutils。例外见下文 2026-11 更新：opentelemetry-javaagent 与 alloy 的上游资产名不带版本号，落 OSS 时补上（alloy 按 grafana 风格 `alloy-<version>.linux-<arch>.zip`），用 `source_assets` 保留上游原名供下载与校验匹配。
 - **扁平放在 `linux/` 根下**（延伸 ADR 0002 / 0003）。文件名自带组件名与版本，可与自编译产物、Percona 原件共存，靠前缀区分。

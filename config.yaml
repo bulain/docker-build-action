@@ -82,8 +82,8 @@ upstream:
 # 一套 Linux 文件覆盖 el7–el10）、用上游官方校验文件验证。
 # 与 packages 的区别：不编译。见 docs/adr/0004-monitoring-upstream-mirror.md。
 #
-# 每个组件的 versions 只能有一个元素：产物名自带版本号，扫描共用前缀的目录
-# 再按版本过滤，多版本会让「已存在即跳过」的判定失去意义。
+# 每个组件只维护一个 version（单数，不是 versions）：产物名自带版本号，扫描共用前缀
+# 的目录再按版本过滤，多版本会让「已存在即跳过」的判定失去意义。
 monitoring:
   prefix: "linux"      # 与 packages / upstream 共用一层，靠文件名区分
   architectures: [amd64, arm64]
@@ -273,7 +273,7 @@ monitoring:
 # 注册配置中心等服务端原件。不编译、不分档位，产物保持上游原名原样搬运。
 # 设计见 docs/adr/0005-middleware-upstream-mirror.md。
 #
-# 与 monitoring 一样：每个组件 versions 只能有一个元素，文件名自带版本号，
+# 与 monitoring 一样：每个组件只维护一个 version（单数），文件名自带版本号，
 # 「已存在即跳过」靠共用前缀目录 + 文件名判定。
 middleware:
   prefix: "linux"      # 与 packages / upstream / monitoring 共用一层，靠文件名区分
