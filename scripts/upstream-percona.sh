@@ -162,6 +162,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     for line in "${results[@]}"; do
       IFS='|' read -r st file key sha _ <<<"$line"
       [ -n "$sha" ] || sha="—"
+      # 单元格里的 | 会截断表格列（代码 span 内也生效），按 GFM 规则转义
+      file=${file//|/\\|}
+      key=${key//|/\\|}
       printf '| %s | `%s` | `%s` | `%s` |\n' "$st" "$file" "$key" "$sha"
     done
     echo ""

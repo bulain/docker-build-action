@@ -35,3 +35,24 @@ _Avoid_: 路径
 **开关**:
 `config.yaml` 中每个软件的 `enabled` 字段，决定该软件是否进入构建矩阵。
 _Avoid_: 启用状态
+
+**通道 (Channel)**:
+按产物来源划分的一条发布流程：`packages`（自编译）、`upstream`（Percona 原件），
+以及 `monitoring` / `middleware` / `jdk` 三条上游发布件镜像通道。同一通道内规则一致。
+_Avoid_: 流水线、pipeline
+
+**镜像段 (Mirror section)**:
+`config.yaml` 中对应一条镜像通道的顶层段（`monitoring` / `middleware` / `jdk`），
+由 `scripts/mirror.sh --section` 驱动，段名同时决定 `_mirror.yml` 的并发组。
+_Avoid_: 分类、模块
+
+**catalog**:
+组件的上游元数据来源类型：`adoptium`（官方 API）、`grafana`（版本 API）、
+`sonatype`（CDN 直链 + 裸哈希边车）、`direct`（固定 URL 直链）、`mysql`（下载页表格）；
+缺省走 GitHub release 资产表。拼错会被白名单拦下。
+_Avoid_: 类型、driver
+
+**维护主线 (Maintenance line)**:
+同一上游项目并行维护的多个大版本序列（如 rabbitmq 4.4 / 4.2 / 3.13、nacos 3.2 / 2.5），
+每条是独立组件条目、版本钉死，互不跟随升级。
+_Avoid_: 分支
