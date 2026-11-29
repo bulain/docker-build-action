@@ -27,6 +27,7 @@ permissions:
 jobs:
   matrix:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.gen.outputs.matrix }}
       count: ${{ steps.gen.outputs.count }}
@@ -70,6 +71,12 @@ jobs:
     needs: matrix
     if: needs.matrix.outputs.count != '0'
     runs-on: ${{ matrix.runner }}
+    # 按产物（包 × 档位 × 架构）串行：force 并行会竞争同一 OSS key（文件与 .sha256 可能短暂不一致）。
+    # 组里带上矩阵键，各 leg 分组不同，不会互相排队
+    concurrency:
+      group: oss-build-${{ inputs.package }}-${{ matrix.target_os }}-${{ matrix.arch }}
+      cancel-in-progress: false
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}

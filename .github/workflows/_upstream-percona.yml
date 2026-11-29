@@ -28,6 +28,12 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-24.04
+    # 同通道串行执行：并行 force 会竞争同一 OSS key（文件与 .sha256 可能短暂不一致）；
+    # 排队中再来新 run 会顶掉旧的等待者，手动触发场景可接受
+    concurrency:
+      group: oss-sync-percona
+      cancel-in-progress: false
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
