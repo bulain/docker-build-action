@@ -21,7 +21,8 @@
 - source: 实际下载的上游资产名；无转换时与 filename 相同。
 - transform: 下载后执行的转换名（mysql-minimal），无则 -。
 - strip: 转换时是否对 ELF 做 --strip-unneeded，true / false。
-- expected_hash: catalog 类组件在页面里直接给出的官方哈希（无独立校验文件），无则 -。
+- expected_hash: catalog 类组件拿到的官方哈希（adoptium / grafana API、sonatype 边车、
+  MySQL 页面），无则 -。
 """
 from __future__ import annotations
 
@@ -220,14 +221,18 @@ def build_entry(
     elif not dry and comp.get("catalog") == "grafana":
         # 包清单里的 os 字段对 tar.gz 记为 linux，与 rpm/deb 区分靠文件名。
         # 新版清单文件名带构建号且改用下划线（grafana_13.3.1_<build>_linux_amd64.tar.gz），
-        # 不能再拿配置里的规范名做匹配；清单只用于确认版本/架构确实存在，
-        # 下载走稳定的 oss/release 规范地址（文件名保持 grafana-<v>.linux-<arch>.tar.gz）。
+        # 不能再拿配置里的规范名做匹配；清单用于确认版本/架构存在并给出官方 sha256，
+        # 下载走稳定的 oss/release 规范地址（文件名保持 grafana-<v>.linux-<arch>.tar.gz），
+        # 哈希走 expected_hash 通道强校验——清单缺失 sha256 时拒绝上传未校验产物。
         pkg = next(
             (p for p in packages if p.get("os") == "linux" and p.get("arch") == arch),
             None,
         )
         if pkg is None:
             raise SystemExit(f"{name} {version} {arch}: grafana 包清单里找不到该 os/arch 组合")
+        expected_hash = str(pkg.get("sha256") or "").strip()
+        if not expected_hash:
+            raise SystemExit(f"{name} {version} {arch}: grafana 包清单缺少 sha256，无法校验")
         url = f"https://dl.grafana.com/oss/release/{local_name}"
     elif not dry and comp.get("catalog") == "sonatype":
         # Sonatype CDN 直链稳定，版本钉死在 config.yaml，无需资产查询；

@@ -67,13 +67,6 @@ def main() -> int:
         )
 
         for version in versions:
-            # sha256 支持三种写法：单个字符串、按版本映射、按档位映射
-            sha_raw = pkg.get("sha256", "")
-            if isinstance(sha_raw, dict):
-                sha256 = sha_raw.get(version) or sha_raw.get(os_name) or sha_raw.get("default", "")
-            else:
-                sha256 = sha_raw or ""
-
             # 架构范围可按档位收窄：arches_by_os.<os> 覆盖 arches
             arches = pkg.get("arches_by_os", {}).get(os_name) or pkg.get(
                 "arches", list(architectures)
@@ -82,14 +75,9 @@ def main() -> int:
                 arch_cfg = architectures[arch]
 
                 # 可选 Go 工具链（orchestrator 等 Go 项目用）；URL 里的 {goarch}
-                # 按 amd64/arm64 展开，sha256 可按架构覆盖
+                # 按 amd64/arm64 展开
                 go_cfg = pkg.get("go") or {}
                 go_version = str(go_cfg.get("version", ""))
-                go_sha_raw = go_cfg.get("sha256", "")
-                if isinstance(go_sha_raw, dict):
-                    go_sha256 = go_sha_raw.get(arch) or go_sha_raw.get("default", "")
-                else:
-                    go_sha256 = go_sha_raw or ""
                 go_url = (
                     fill(go_cfg.get("url", "").replace("{goarch}", arch), go_version)
                     if go_version
@@ -111,7 +99,6 @@ def main() -> int:
                         "pkg_version": version,
                         "source_url": fill(pkg["source_url"], version),
                         "source_dir_name": fill(pkg["source_dir"], version),
-                        "source_sha256": sha256,
                         # 不能叫 install_prefix：OTP 的 Makefile 会把环境变量
                         # INSTALL_PREFIX 当成 DESTDIR，导致安装路径被重复加前缀
                         "pkg_prefix": pkg["install_prefix"],
@@ -129,7 +116,6 @@ def main() -> int:
                         "vendor_zlib_dir": fill(zlib["dir"], zlib["version"]),
                         "pkg_go_version": go_version,
                         "pkg_go_url": go_url,
-                        "pkg_go_sha256": go_sha256,
                         "vendor_libxcrypt": libxcrypt_version,
                         "vendor_libxcrypt_url": fill(libxcrypt_url_tpl, libxcrypt_version),
                         "oss_prefix": oss.get("prefix", ""),

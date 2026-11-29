@@ -188,7 +188,9 @@ docs/adr/                      关键决策记录
 
 ## 校验步骤（容器内）
 
-- 下载校验：配置了 `sha256` 的源码包必检；未配置时告警后继续。
+- 下载校验：源码包、Go SDK 与 vendor（openssl / pcre2 / zlib / libxcrypt）**不做哈希校验**，
+  只做压缩包完整性自检（`gzip -t` / `xz -t`），用于拦截 HTTP 200 的 HTML 错误页；
+  供应链完整性依赖 HTTPS 与上游站点信任。
 - 静态植入：`readelf -d` 的 NEEDED 中不得出现 libssl/libcrypto/libpcre2/libz/libcrypt。
 - 冒烟：`nginx -V` / `valkey-server --version`。
 - 打包后生成 sha256，随产物一起上传。
@@ -203,9 +205,11 @@ docs/adr/                      关键决策记录
 - HAProxy 在 el8 及以上启用 QUIC（`USE_QUIC_OPENSSL_COMPAT`）；el7 的 OpenSSL 1.1.1w 不满足，关闭。
   el7 还需显式 `USE_KTLS=`：`TARGET=linux-glibc` 默认开 KTLS，而 3.10 内核头文件没有 `linux/tls.h`。
 - HAProxy el7 只做 amd64：gcc 4.8.5 在 aarch64 上编译原子操作会 ICE。用 `arches_by_os.<os>` 可按档位收窄架构。
-- Orchestrator 用 `packages.<pkg>.go` 指定 Go SDK（按架构校验 sha256），源码包自带 vendor，
-  构建不联网；cgo 依赖 gcc，产物动态依赖 glibc。
+- Orchestrator 用 `packages.<pkg>.go` 指定 Go SDK（按架构取官方 tarball，不校验哈希），
+  源码包自带 vendor，构建不联网；cgo 依赖 gcc，产物动态依赖 glibc。
 - ossutil 固定 2.4.0，双架构、静态链接，可在宿主机直接运行。
+- 源码包、Go SDK 与 vendor 包不校验上游哈希（仅压缩包完整性自检）；上游被篡改或
+  重打包时本仓库无法发现，供应链完整性依赖 HTTPS 与上游站点信任。
 
 ## License
 

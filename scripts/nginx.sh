@@ -32,20 +32,20 @@ ensure_curl
 
 cd "$SOURCE_ROOT"
 
-fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "${SOURCE_SHA256:-}" "$PKG"
+fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"
 extract_source "$PKG-$PKG_VERSION.tar.gz" "$SOURCE_ROOT"
 
-fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" "" "openssl"
+fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" "openssl"
 extract_source "openssl-$VENDOR_OPENSSL.tar.gz" "$SOURCE_ROOT"
 
-fetch_source "$VENDOR_PCRE2_URL" "pcre2-$VENDOR_PCRE2.tar.gz" "" "pcre2"
+fetch_source "$VENDOR_PCRE2_URL" "pcre2-$VENDOR_PCRE2.tar.gz" "pcre2"
 extract_source "pcre2-$VENDOR_PCRE2.tar.gz" "$SOURCE_ROOT"
 
-fetch_source "$VENDOR_ZLIB_URL" "$VENDOR_ZLIB_DIR.tar.gz" "" "$VENDOR_ZLIB_PACKAGE"
+fetch_source "$VENDOR_ZLIB_URL" "$VENDOR_ZLIB_DIR.tar.gz" "$VENDOR_ZLIB_PACKAGE"
 extract_source "$VENDOR_ZLIB_DIR.tar.gz" "$SOURCE_ROOT"
 
 LIBCRYPT_ARCHIVE=$(basename "$VENDOR_LIBCRYPT_URL")
-fetch_source "$VENDOR_LIBCRYPT_URL" "$LIBCRYPT_ARCHIVE" "" "libxcrypt"
+fetch_source "$VENDOR_LIBCRYPT_URL" "$LIBCRYPT_ARCHIVE" "libxcrypt"
 extract_source "$LIBCRYPT_ARCHIVE" "$SOURCE_ROOT"
 
 OPENSSL_DIR="$SOURCE_ROOT/openssl-$VENDOR_OPENSSL"

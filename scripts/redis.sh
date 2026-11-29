@@ -29,7 +29,7 @@ ensure_curl
 
 cd "$SOURCE_ROOT"
 
-fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "${SOURCE_SHA256:-}" "$PKG"
+fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"
 extract_source "$PKG-$PKG_VERSION.tar.gz" "$SOURCE_ROOT"
 
 cd "$SOURCE_ROOT/$SOURCE_DIR_NAME"

@@ -105,15 +105,15 @@ check_archive_integrity() {
   esac
 }
 
-# fetch_source <url> <dest> <sha256 参数保留但忽略> <显示名>
-# 下载后仅做压缩包完整性检查，不校验 sha256；整体重试 3 次。
+# fetch_source <url> <dest> <显示名>
+# 下载后仅做压缩包完整性检查，不校验哈希；整体重试 3 次。
 fetch_source() {
-  local url="$1" dest="$2" name="$4" attempt
+  local url="$1" dest="$2" name="$3" attempt
   for attempt in 1 2 3; do
     log "下载 ${name}: ${url}（第 ${attempt}/3 次）"
     if curl -fSL --retry 3 --connect-timeout 20 --max-time 900 -o "$dest" "$url"; then
       if check_archive_integrity "$dest"; then
-        log "${name} 完整性自检通过，跳过 sha256 校验"
+        log "${name} 完整性自检通过"
         return 0
       fi
       log "${name} 内容不是有效压缩包（上游可能返回错误页），重试"

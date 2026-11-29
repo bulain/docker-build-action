@@ -28,7 +28,7 @@ if [ "${TARGET_OS}" = "el7" ]; then
   : "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
   log "el7 自编译 OpenSSL ${VENDOR_OPENSSL}（安装到 ${PKG_PREFIX}）"
   cd "$SOURCE_ROOT"
-  fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" "" openssl
+  fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" openssl
   extract_source "openssl-$VENDOR_OPENSSL.tar.gz" "$SOURCE_ROOT"
   cd "$SOURCE_ROOT/openssl-$VENDOR_OPENSSL"
   ./config --prefix="$PKG_PREFIX" --libdir=lib shared no-tests
@@ -39,7 +39,7 @@ else
 fi
 
 cd "$SOURCE_ROOT"
-fetch_source "$SOURCE_URL" "$SOURCE_DIR_NAME.tar.gz" "${SOURCE_SHA256:-}" "$PKG"
+fetch_source "$SOURCE_URL" "$SOURCE_DIR_NAME.tar.gz" "$PKG"
 extract_source "$SOURCE_DIR_NAME.tar.gz" "$SOURCE_ROOT"
 
 cd "$SOURCE_ROOT/$SOURCE_DIR_NAME"

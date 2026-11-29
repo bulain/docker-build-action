@@ -9,7 +9,7 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 | 内容 | 我们编译的产物 | 上游原件，字节不变 | 上游发布件，字节不变 |
 | 命名 | `{pkg}-{ver}-linux-glibc{X.Y}-{arch}.tar.gz` | 上游原始文件名 | 上游原始文件名 |
 | 维度 | 档位 × 架构 | 上游 glibc 档 | 架构（Go 静态二进制，不分档位） |
-| 校验 | 源码 sha256 必检 | 上游无校验文件，自算 | 官方 `SHA256SUMS` / grafana.com API 给出的 sha256 |
+| 校验 | 源码仅压缩包完整性自检（不校验哈希） | 上游无校验文件，自算 | 官方 `SHA256SUMS` / grafana.com API 给出的 sha256 |
 
 ## 决定
 

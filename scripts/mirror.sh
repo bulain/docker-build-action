@@ -282,8 +282,8 @@ publish_one() {
       die "拿不到官方校验文件: $checksums_url"
     fi
   else
-    # grafana 的 sha256 只存在于包清单 API（与下载地址同源），不单独下发校验文件；
-    # rabbitmq 的 GitHub release 只有 GPG .asc，没有哈希文件
+    # 上游只有 GPG .asc 签名或什么都没有的组件（rabbitmq、VictoriaMetrics 系等），
+    # 没有可下发的哈希文件；grafana 的 API sha256 走 expected_hash，不落到这里
     log "警告: ${source_name} 没有独立校验文件，跳过校验"
   fi
 

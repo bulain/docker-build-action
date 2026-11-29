@@ -14,7 +14,6 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${OUTPUT_DIR:?缺少 OUTPUT_DIR}"
 : "${PKG_GO_VERSION:?缺少 PKG_GO_VERSION}"
 : "${PKG_GO_URL:?缺少 PKG_GO_URL}"
-: "${PKG_GO_SHA256:?缺少 PKG_GO_SHA256}"
 
 SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
@@ -26,13 +25,13 @@ ensure_curl
 
 cd "$SOURCE_ROOT"
 
-fetch_source "$PKG_GO_URL" "go$PKG_GO_VERSION.linux-$PKG_ARCH.tar.gz" "$PKG_GO_SHA256" "go"
+fetch_source "$PKG_GO_URL" "go$PKG_GO_VERSION.linux-$PKG_ARCH.tar.gz" "go"
 mkdir -p "$SOURCE_ROOT/go-sdk"
 extract_source "go$PKG_GO_VERSION.linux-$PKG_ARCH.tar.gz" "$SOURCE_ROOT/go-sdk"
 GO_ROOT="$SOURCE_ROOT/go-sdk/go"
 [ -x "$GO_ROOT/bin/go" ] || die "Go SDK 解压后缺少 bin/go"
 
-fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "${SOURCE_SHA256:-}" "$PKG"
+fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"
 extract_source "$PKG-$PKG_VERSION.tar.gz" "$SOURCE_ROOT"
 
 cd "$SOURCE_ROOT/$SOURCE_DIR_NAME"

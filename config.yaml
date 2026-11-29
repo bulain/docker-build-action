@@ -331,7 +331,7 @@ middleware:
     rabbitmq-server:
       # BEAM 虚拟机字节码，generic-unix 包不分架构，single。运行依赖目标机 Erlang
       # （本仓库 packages.erlang 自编译提供）。GitHub release 只有 GPG .asc 签名，
-      # 没有哈希校验文件：走「告警 + 自算 sha256」路径，与 grafana 同等待遇。
+      # 没有哈希校验文件：走「告警 + 自算 sha256」路径（grafana 有 API sha256，不在此列）。
       repo: "rabbitmq/rabbitmq-server"
       version: "4.4.1"
       tag: "v4.4.1"
@@ -697,15 +697,12 @@ packages:
     install_prefix: "/data/orchestrator"
     source_url: "https://github.com/openark/orchestrator/archive/refs/tags/v{version}.tar.gz"
     source_dir: "orchestrator-{version}"
-    # GitHub 自动生成的 tag 归档没有稳定的 sha256（重新打包会变），不钉校验值
-    # Go SDK 按架构下载校验；源码包自带 vendor，构建不联网。
-    # cgo（vendored go-sqlite3）需要目标机 gcc。
+    # GitHub 自动生成的 tag 归档没有稳定的 sha256（重新打包会变）；本仓库的
+    # 源码与 Go SDK 下载均只做压缩包完整性自检，不校验哈希。
+    # 源码包自带 vendor，构建不联网。cgo（vendored go-sqlite3）需要目标机 gcc。
     go:
       version: "1.26.10"
       url: "https://go.dev/dl/go{version}.linux-{goarch}.tar.gz"
-      sha256:
-        amd64: "ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5"
-        arm64: "3f4227ce7b206a513e794f1393adb473a07b46e94d18bd15d1c684bbb7319797"
 
   erlang:
     enabled: true
