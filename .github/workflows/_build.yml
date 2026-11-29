@@ -38,6 +38,21 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
 
+      - name: 校验包名
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          # 包名会拼成 scripts/<name>.sh 与 gen_matrix 参数，只接受白名单里的值
+          allowed=$("$RUNNER_TEMP/venv/bin/python" -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["packages"]))')
+          for p in $allowed; do
+            if [ "$p" = "$PACKAGE" ]; then
+              exit 0
+            fi
+          done
+          echo "未知包名: $PACKAGE（可选: $allowed）" >&2
+          exit 1
+
       - name: 生成构建矩阵
         id: gen
         env:
@@ -98,6 +113,8 @@ jobs:
           sed 's/^/  /' "$RUNNER_TEMP/build.env"
 
       - name: 容器内编译
+        env:
+          PKG: ${{ matrix.pkg }}
         run: |
           set -euo pipefail
           docker run --rm \
@@ -107,7 +124,7 @@ jobs:
             -w /workspace \
             --env-file "$RUNNER_TEMP/build.env" \
             "${{ matrix.image }}" \
-            bash "/workspace/scripts/${{ inputs.package }}.sh"
+            bash "/workspace/scripts/$PKG.sh"
 
       - name: 安装 ossutil
         run: |

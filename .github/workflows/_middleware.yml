@@ -27,25 +27,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 准备 PyYAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
+          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+
       - name: 校验组件名
         env:
           COMPONENTS: ${{ inputs.components }}
         run: |
           set -euo pipefail
           # 组件名会拼成 scripts/<name>.sh，只接受白名单里的值
-          allowed=$(python3 -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["middleware"]["components"]))')
+          allowed=$("$RUNNER_TEMP/venv/bin/python" -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["middleware"]["components"]))')
           for c in $COMPONENTS; do
             case " $allowed " in
               *" $c "*) ;;
               *) echo "未知组件: $c（可选: $allowed）" >&2; exit 1 ;;
             esac
           done
-
-      - name: 准备 PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
-          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
 
       - name: 安装 minimal 自制依赖
         # 仅 MySQL 需要自制 minimal；其他组件原样镜像，无需 strip / xz 工具

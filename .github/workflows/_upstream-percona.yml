@@ -31,23 +31,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 准备 PyYAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
+          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+
       - name: 校验组件名
         env:
           COMPONENT: ${{ inputs.component }}
         run: |
           set -euo pipefail
           [ -z "$COMPONENT" ] && exit 0
-          allowed=$(python3 -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["upstream"]["components"]))')
+          allowed=$("$RUNNER_TEMP/venv/bin/python" -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["upstream"]["components"]))')
           case " $allowed " in
             *" $COMPONENT "*) ;;
             *) echo "未知组件: $COMPONENT（可选: $allowed）" >&2; exit 1 ;;
           esac
-
-      - name: 准备 PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyyaml>=6,<7"
-          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
 
       - name: 安装 ossutil
         run: |
