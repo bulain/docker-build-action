@@ -37,29 +37,48 @@ configure_repos() {
     el7)
       # x86_64 在 /centos/7.9.2009 下，aarch64 在 /altarch/7.9.2009 下
       local vault="${EL7_VAULT_BASE:-https://vault.centos.org}" base
+      local key=/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7
       if [ "$(uname -m)" = "aarch64" ]; then
         base="${vault}/altarch/7.9.2009"
       else
         base="${vault}/centos/7.9.2009"
       fi
+      # vault 的包仍带 CentOS-7 官方 key 的签名；镜像自带 key 缺失时从同一 base 补下载
+      if [ ! -s "$key" ]; then
+        curl -fsSL --retry 3 -o "$key" "${base}/os/$(uname -m)/RPM-GPG-KEY-CentOS-7" \
+          || die "下载 CentOS 7 GPG key 失败: ${base}/os/$(uname -m)/RPM-GPG-KEY-CentOS-7"
+      fi
+      # 先在临时 rpmdb 里核对指纹（短 ID f4a80eb5），防止镜像站给出伪造 key
+      local keydb
+      keydb=$(mktemp -d)
+      rpm --dbpath "$keydb" --initdb
+      rpm --dbpath "$keydb" --import "$key" >/dev/null 2>&1 \
+        || die "无法导入 CentOS 7 GPG key: ${key}"
+      rpm --dbpath "$keydb" -q 'gpg-pubkey-f4a80eb5-*' >/dev/null 2>&1 \
+        || die "CentOS 7 GPG key 指纹不符（期望短 ID f4a80eb5）: ${key}"
+      rm -rf "$keydb"
+      rpm --import "$key"
       rm -f /etc/yum.repos.d/CentOS-*.repo
       cat > /etc/yum.repos.d/CentOS-Vault.repo <<REPO
 [base]
 name=CentOS-7 Vault - Base
 baseurl=${base}/os/\$basearch/
-gpgcheck=0
+gpgcheck=1
+gpgkey=file://${key}
 enabled=1
 
 [updates]
 name=CentOS-7 Vault - Updates
 baseurl=${base}/updates/\$basearch/
-gpgcheck=0
+gpgcheck=1
+gpgkey=file://${key}
 enabled=1
 
 [extras]
 name=CentOS-7 Vault - Extras
 baseurl=${base}/extras/\$basearch/
-gpgcheck=0
+gpgcheck=1
+gpgkey=file://${key}
 enabled=1
 REPO
       ;;
