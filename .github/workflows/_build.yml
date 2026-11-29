@@ -165,12 +165,9 @@ jobs:
           . out/manifest.env
           key="oss://${OSS_BUCKET}/${OSS_PREFIX}/${ARTIFACT_FILE}"
 
-          # ossutil v2 的 V4 签名必须带 region；未配置 Secret 时从 endpoint 推导
-          region="${OSS_REGION:-}"
-          if [ -z "$region" ]; then
-            region="${OSS_ENDPOINT#oss-}"
-            region="${region%%.*}"
-          fi
+          # 与镜像脚本共用 region 推导：OSS_REGION 优先，否则从 endpoint 解析
+          . scripts/lib/oss.sh
+          region=$(oss_region "$OSS_ENDPOINT")
           echo "OSS region: $region"
 
           auth=(-e "$OSS_ENDPOINT" --region "$region" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET")

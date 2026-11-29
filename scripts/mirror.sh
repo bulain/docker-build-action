@@ -33,6 +33,8 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 
 # shellcheck source=lib/archive.sh
 . "$SCRIPT_DIR/lib/archive.sh"
+# shellcheck source=lib/oss.sh
+. "$SCRIPT_DIR/lib/oss.sh"
 
 log() { printf '[mirror] %s\n' "$*" >&2; }
 die() { printf '[mirror] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -140,44 +142,12 @@ count=$(printf '%s\n' "$resolved" | grep -c . || true)
 # ---------- OSS ----------
 oss_auth=()
 if [ -z "$local_dir" ]; then
-  OSSUTIL="${OSSUTIL:-$(command -v ossutil || true)}"
-  [ -n "$OSSUTIL" ] && [ -x "$OSSUTIL" ] || die "找不到 ossutil（设置 OSSUTIL 或放进 PATH）"
-  : "${OSS_BUCKET:?缺少 OSS_BUCKET}"
-  : "${OSS_ENDPOINT:?缺少 OSS_ENDPOINT}"
-  if [ -n "${OSS_ACCESS_KEY_ID:-}" ] && [ -n "${OSS_ACCESS_KEY_SECRET:-}" ]; then
-    # ossutil v2 的 V4 签名必须带 region；未配置时从 endpoint 推导
-    region="${OSS_REGION:-}"
-    if [ -z "$region" ]; then
-      region="${OSS_ENDPOINT#oss-}"
-      region="${region%%.*}"
-    fi
-    oss_auth=(-e "$OSS_ENDPOINT" --region "$region" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET")
-  else
-    oss_auth=(-e "$OSS_ENDPOINT")
-    log "未提供 AK/SK 环境变量，使用 ossutil 自身配置"
-  fi
+  oss_init
 fi
-
-remote_sha() {
-  local key="$1" tmp
-  tmp=$(mktemp)
-  if "$OSSUTIL" cp -f "$key.sha256" "$tmp" "${oss_auth[@]}" >/dev/null 2>&1; then
-    cut -d' ' -f1 "$tmp" | head -n1
-  fi
-  rm -f "$tmp"
-}
 
 # ---------- 上游获取 ----------
 # GITHUB_TOKEN 只给 resolver 的 GitHub API 查询用（见 mirror_resolve.py）；
 # release 资产下载走签名直链，curl 不需要额外头
-download() {
-  local url="$1" dest="$2"
-  log "下载: ${url##*/}"
-  # objstore 曾出现只给低速不给断开的情况，用低速阈值兜底；断点续传支持大文件重试
-  curl -fSL --retry 5 --retry-delay 10 --connect-timeout 30 \
-    --speed-limit 10240 --speed-time 60 --continue-at - \
-    -o "$dest" "$url"
-}
 
 # 上游校验文件 -> $work_dir/checksums/<sha256 前缀>.txt
 fetch_checksums() {
@@ -263,7 +233,7 @@ publish_one() {
       rm -f "$src_asset"
     fi
     if [ ! -s "$src_asset" ]; then
-      download "$url" "$src_asset"
+      oss_download "$url" "$src_asset"
     else
       log "复用已下载文件: ${src_asset##*/}"
     fi
@@ -350,7 +320,7 @@ publish_one() {
 
   local key="oss://${OSS_BUCKET}/${prefix}/${asset_name}"
   local prev
-  prev=$(remote_sha "$key")
+  prev=$(oss_remote_sha "$key")
   if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then
     log "警告: ${asset_name} 哈希与 OSS 记录不一致（远端 ${prev} / 本次 ${sha}）"
   fi

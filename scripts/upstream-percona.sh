@@ -23,6 +23,8 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 
 # shellcheck source=lib/archive.sh
 . "$SCRIPT_DIR/lib/archive.sh"
+# shellcheck source=lib/oss.sh
+. "$SCRIPT_DIR/lib/oss.sh"
 
 log() { printf '[upstream] %s\n' "$*" >&2; }
 die() { printf '[upstream] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -71,26 +73,8 @@ log "解析出 ${count} 个文件"
 command -v curl >/dev/null 2>&1 || die "缺少 curl"
 command -v sha256sum >/dev/null 2>&1 || die "缺少 sha256sum"
 
-OSSUTIL="${OSSUTIL:-$(command -v ossutil || true)}"
-[ -n "$OSSUTIL" ] && [ -x "$OSSUTIL" ] || die "找不到 ossutil（设置 OSSUTIL 或放进 PATH）"
-
-: "${OSS_BUCKET:?缺少 OSS_BUCKET}"
-: "${OSS_ENDPOINT:?缺少 OSS_ENDPOINT}"
-
 oss_auth=()
-if [ -n "${OSS_ACCESS_KEY_ID:-}" ] && [ -n "${OSS_ACCESS_KEY_SECRET:-}" ]; then
-  # ossutil v2 的 V4 签名必须带 region；未配置时从 endpoint 推导
-  region="${OSS_REGION:-}"
-  if [ -z "$region" ]; then
-    region="${OSS_ENDPOINT#oss-}"
-    region="${region%%.*}"
-  fi
-  oss_auth=(-e "$OSS_ENDPOINT" --region "$region" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET")
-else
-  # 无显式凭证时由 ossutil 读 ~/.ossutilconfig
-  oss_auth=(-e "$OSS_ENDPOINT")
-  log "未提供 AK/SK 环境变量，使用 ossutil 自身配置"
-fi
+oss_init
 
 oss_prefix=$("$python_bin" -c 'import sys,yaml; c=yaml.safe_load(open(sys.argv[1])); print((c.get("upstream") or {}).get("prefix") or (c.get("oss") or {}).get("prefix") or "linux")' "$config_file")
 
@@ -100,26 +84,7 @@ mkdir -p "$download_dir"
 # ---------- 单文件处理 ----------
 # 上游不提供校验文件（.sha256 会 302 回下载落地页），所以哈希只能自算，
 # 首次上传后用 OSS 上的 .sha256 做重跑比对。
-download() {
-  local url="$1" dest="$2"
-  log "下载: $(basename "$dest")"
-  # 不用 --max-time：Percona 慢在带宽而非卡死，靠低速阈值判定真正无响应
-  curl -fSL --retry 5 --retry-delay 10 --connect-timeout 30 \
-    --speed-limit 10240 --speed-time 60 --continue-at - \
-    -o "$dest" "$url"
-}
-
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
-
-# 若 OSS 上已有 .sha256，返回其中记录的哈希；没有则返回空
-remote_sha() {
-  local key="$1" tmp
-  tmp=$(mktemp)
-  if "$OSSUTIL" cp -f "$key.sha256" "$tmp" "${oss_auth[@]}" >/dev/null 2>&1; then
-    cut -d' ' -f1 "$tmp" | head -n1
-  fi
-  rm -f "$tmp"
-}
 
 sync_one() {
   local filename="$1" url="$2"
@@ -138,7 +103,7 @@ sync_one() {
     log "丢弃内容不符的未完成下载（上游可能返回了错误页）: $filename"
     rm -f "$dest"
   fi
-  download "$url" "$dest" || return 1
+  oss_download "$url" "$dest" || return 1
   [ -s "$dest" ] || { log "下载结果为空: $filename"; return 1; }
   check_archive_integrity "$dest" || {
     log "归档完整性自检失败（上游可能返回了错误页）: $filename"
@@ -151,7 +116,7 @@ sync_one() {
 
   # 已有远端哈希且不一致：上游可能重打包过，报警但不阻断（FORCE 时本就预期覆盖）
   local prev
-  prev=$(remote_sha "$key")
+  prev=$(oss_remote_sha "$key")
   if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then
     log "警告: ${filename} 哈希与 OSS 记录不一致（远端 ${prev} / 本次 ${sha}）"
   fi
