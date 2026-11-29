@@ -31,6 +31,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote, urlencode
@@ -43,11 +44,18 @@ ADOPTIUM_API = "https://api.adoptium.net"
 ADOPTIUM_ARCH = {"amd64": "x64", "arm64": "aarch64"}
 GRAFANA_API = "https://grafana.com/api"
 MYSQL_DOWNLOAD_BASE = "https://dev.mysql.com/downloads/mysql"
-# 下载页表格里 (文件名) ... <code class="md5">32 位十六进制</code>
-MYSQL_MD5_RE = re.compile(
-    r"\((mysql-[^)]+\.tar\.(?:xz|gz))\).*?<code class=\"md5\">([0-9a-fA-F]{32})</code>",
-    re.S,
-)
+# 下载表格一行（<tr>）里同时给出文件名与 MD5，按行块配对，不做跨行匹配
+MYSQL_ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
+MYSQL_FILE_RE = re.compile(r"\((mysql-[^)]+\.tar\.(?:xz|gz))\)")
+MYSQL_MD5_RE = re.compile(r"<code class=\"md5\">([0-9a-fA-F]{32})</code>")
+
+# 外部请求的最多尝试次数与指数退避（Retry-After 优先，封顶避免挂死 job）
+HTTP_ATTEMPTS = 3
+HTTP_BACKOFF = 2.0
+HTTP_MAX_BACKOFF = 30.0
+
+# 已知 catalog 白名单：拼错（如 adoptum）不能静默落到 GitHub release 查找
+CATALOGS = {"adoptium", "grafana", "sonatype", "direct", "mysql"}
 
 
 def default_name(name: str, key: str, version: str) -> str:
@@ -116,6 +124,59 @@ def adoptium_package(release_name: str, arch: str) -> dict[str, str]:
     raise SystemExit(f"adoptium: {release_name} {arch} 找不到 Linux JDK 包")
 
 
+def _retry_after(exc: urllib.error.HTTPError) -> float | None:
+    value = exc.headers.get("Retry-After") if exc.headers else None
+    try:
+        return min(float(value), HTTP_MAX_BACKOFF) if value else None
+    except ValueError:
+        # HTTP-date 形式不解析，回落到指数退避
+        return None
+
+
+def _backoff(attempt: int) -> float:
+    return min(HTTP_BACKOFF * (2 ** (attempt - 1)), HTTP_MAX_BACKOFF)
+
+
+def _forbidden_hint(url: str) -> str:
+    if url.startswith(GITHUB_API):
+        return (
+            f"GitHub API 返回 403: {url}\n"
+            "匿名配额每小时 60 次，设置 GITHUB_TOKEN 可提高限额；"
+            "触发二级限流时会带 Retry-After，脚本已自动重试"
+        )
+    return f"上游返回 403（可能触发限流，稍后重试）: {url}"
+
+
+def http_open(req: urllib.request.Request, timeout: float):
+    """urlopen 加退避重试：网络错误、429 与 5xx 最多尝试 HTTP_ATTEMPTS 次，
+    优先按 Retry-After 等待；403 视为限流类错误，无 Retry-After 时给出提示后失败。"""
+    url = req.full_url
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            delay = _retry_after(exc)
+            if exc.code == 403 and delay is None:
+                raise SystemExit(_forbidden_hint(url)) from exc
+            if not (exc.code in (403, 429) or exc.code >= 500):
+                raise
+            if attempt >= HTTP_ATTEMPTS:
+                raise
+            wait = delay if delay is not None else _backoff(attempt)
+        except OSError:
+            # URLError / 超时 / 连接重置：都按可重试的网络错误处理
+            if attempt >= HTTP_ATTEMPTS:
+                raise
+            wait = _backoff(attempt)
+        print(
+            f"请求失败（第 {attempt}/{HTTP_ATTEMPTS} 次），{wait:g}s 后重试: {url}",
+            file=sys.stderr,
+        )
+        time.sleep(wait)
+
+
 def http_json(url: str) -> dict:
     headers = {"User-Agent": "docker-build-action"}
     # 匿名 GitHub API 限 60 次/小时，CI 一次解析会查多个 repo+tag。
@@ -124,7 +185,7 @@ def http_json(url: str) -> dict:
     if token and url.startswith(GITHUB_API):
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with http_open(req, 30) as resp:
         return json.load(resp)
 
 
@@ -160,7 +221,7 @@ def parse_bare_hash(text: str) -> str:
 def http_text(url: str, user_agent: str = "docker-build-action") -> str:
     headers = {"User-Agent": user_agent}
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with http_open(req, 60) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
 
@@ -169,6 +230,21 @@ def major_minor(version: str) -> str:
     if len(parts) < 2:
         raise ValueError(f"版本号需要形如 8.4.13，实际为 {version}")
     return f"{parts[0]}.{parts[1]}"
+
+
+def parse_mysql_md5_table(html: str) -> dict[str, str]:
+    """按 <tr> 行块配对文件名与 MD5：同一行里两样都在才收录。
+
+    不用跨行正则：某行缺失 MD5 时，跨行匹配会把相邻行的哈希配给本行（且丢掉
+    下一行），错配虽会在下载校验时失败，但报错指向的文件是错的、难排查。
+    """
+    table = {}
+    for row in MYSQL_ROW_RE.findall(html):
+        name = MYSQL_FILE_RE.search(row)
+        md5 = MYSQL_MD5_RE.search(row)
+        if name and md5:
+            table[name.group(1)] = md5.group(1)
+    return table
 
 
 def mysql_md5_table(version: str, page_url_tpl: str) -> dict[str, str]:
@@ -180,7 +256,7 @@ def mysql_md5_table(version: str, page_url_tpl: str) -> dict[str, str]:
     url = page_url_tpl.format(major_minor=mm, version=version)
     # dev.mysql.com 前面是 Akamai，自定义/浏览器 UA 均 403，curl 风格 UA 放行
     html = http_text(url, user_agent="curl/8.5.0")
-    return dict(MYSQL_MD5_RE.findall(html))
+    return parse_mysql_md5_table(html)
 
 
 def build_entry(
@@ -238,12 +314,6 @@ def build_entry(
         # Sonatype CDN 直链稳定，版本钉死在 config.yaml，无需资产查询；
         # asset 已按架构从 assets 模板格式化（x86_64 / aarch_64）
         url = str(comp["url"]).format(version=version, tag=tag, asset=asset)
-        ck0 = comp.get("checksums") or {}
-        if ck0.get("url"):
-            # 边车是裸 sha256（无文件名列），走 expected_hash 通道
-            expected_hash = http_text(
-                ck0["url"].format(version=version, tag=tag, asset=asset)
-            ).strip().split()[0]
     elif comp.get("catalog") == "direct":
         # 固定 URL 直链（非 GitHub release：官方 CDN / dlcdn 等），不查任何 API。
         # urls 给下载地址、assets 给落 OSS 的产物名，两者可以不同名——
@@ -253,16 +323,28 @@ def build_entry(
         url = str(raw_urls.get(key) or "").format(version=version, tag=tag)
         if not url:
             raise SystemExit(f"{name} {version} {arch}: direct 组件缺少 urls.{key}")
-        ck0 = comp.get("checksums") or {}
-        if not local and not dry and ck0.get("bare") and ck0.get("url"):
-            # 裸哈希边车：Maven 是单行 hex，RocketMQ 是 Apache 分组格式，统一归一化
-            expected_hash = parse_bare_hash(
-                http_text(ck0["url"].format(version=version, tag=tag))
-            )
     elif not dry:
         url = (assets or {}).get(asset, "")
         if not url:
             raise SystemExit(f"{name} {version} {arch}: 上游资产里找不到 {asset}")
+
+    # 裸哈希边车（sonatype 与 direct+bare）：内容只有哈希本体（Maven 单行 hex、
+    # RocketMQ 是 Apache 分组格式），归一化后走 expected_hash 通道。在线读上游；
+    # --local 按 mirror.sh 的本地约定读同目录下校验 URL 的基名文件，缺失则留空
+    # 由驱动告警跳过；dry-run 不读。
+    ck0 = comp.get("checksums") or {}
+    if ck0.get("url") and (
+        comp.get("catalog") == "sonatype"
+        or (comp.get("catalog") == "direct" and ck0.get("bare"))
+    ):
+        ck_url = ck0["url"].format(version=version, tag=tag, asset=asset)
+        if local:
+            sidecar = os.path.join(local, os.path.basename(ck_url))
+            if os.path.isfile(sidecar):
+                with open(sidecar, encoding="utf-8", errors="replace") as fh:
+                    expected_hash = parse_bare_hash(fh.read())
+        elif not dry:
+            expected_hash = parse_bare_hash(http_text(ck_url))
 
     checksums = ""
     algorithm = "sha256"
@@ -388,6 +470,14 @@ def main() -> int:
     cache: dict[tuple, dict] = {}
     for name in names:
         comp = components[name]
+        catalog = comp.get("catalog")
+        # 白名单前置校验：拼错的 catalog 若不拦，会静默落到 GitHub release 查找，
+        # 报出「上游资产里找不到」之类与真实原因无关的错误
+        if catalog is not None and catalog not in CATALOGS:
+            raise SystemExit(
+                f"{name}: 未知 catalog {catalog!r}"
+                f"（可选: {', '.join(sorted(CATALOGS))}）"
+            )
 
         # 显式 files 清单（MySQL）：每条自带版本/架构/源资产/转换规则，
         # 不走 assets 模板与 GitHub/grafana 资产查询
@@ -436,7 +526,6 @@ def main() -> int:
                 files.append(build_entry(name, comp, arch, None, [], local=args.local))
             continue
 
-        catalog = comp.get("catalog")
         if catalog == "grafana":
             key = ("grafana", str(comp["version"]))
         elif catalog == "sonatype":

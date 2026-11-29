@@ -50,6 +50,12 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 > apache-maven 只给裸 sha512 边车（`checksums.bare: true`），resolver 取裸哈希走
 > expected_hash 通道，驱动相应支持 sha512sum。
 
+> 更新（2026-11，resolver 健壮性）：上游请求对网络错误 / 429 / 5xx 做指数退避重试
+> （共 3 次尝试，优先遵循 `Retry-After`，封顶 30s），GitHub 403 直接给出
+> `GITHUB_TOKEN` 配额提示；`catalog` 取值加白名单，拼错立即失败而不是回落到
+> GitHub release 查找；`--local` 下裸哈希边车按校验文件 URL 的基名从本地目录读取，
+> 与在线路径一致地走 expected_hash 校验。
+
 > 更新（2026-11，完整性兜底）：没有官方哈希可用的组件与 Percona 通道，下载后、上传前按扩展名
 > 做归档完整性自检（`gzip -t` / `xz -t` / `unzip -t`）；`--continue-at -` 续传前先按文件头魔数
 > 丢弃 HTML 错误页等错格式残片，避免在错误页上续传出结构错误的包。实现集中在

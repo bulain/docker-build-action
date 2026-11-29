@@ -1,6 +1,8 @@
 """mirror_resolve.py 的纯函数与离线 CLI 测试（不联网）。"""
+import email.message
 import subprocess
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ import mirror_resolve as mr
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESOLVER = REPO_ROOT / "scripts" / "mirror_resolve.py"
 CONFIG = REPO_ROOT / "config.yaml"
+MYSQL_PAGE_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "mysql_download_page.html"
 
 
 def tsv(*args):
@@ -92,17 +95,153 @@ def test_grafana_rejects_package_without_sha256():
         mr.build_entry("grafana", comp, "amd64", None, packages, dry=False)
 
 
-def test_mysql_md5_regex_pairs_filename_and_hash():
-    html = (
-        "<td class='b'>Linux - Generic</td><td>"
-        "(mysql-8.4.13-linux-glibc2.28-x86_64.tar.xz)</a></td>"
-        '<td><code class="md5">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code></td>'
-        "(mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz)</a></td>"
-        '<td><code class="md5">bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></td>'
-    )
-    table = dict(mr.MYSQL_MD5_RE.findall(html))
-    assert table["mysql-8.4.13-linux-glibc2.28-x86_64.tar.xz"] == "a" * 32
+def test_mysql_md5_table_parses_rows_from_page_fixture():
+    # 页面 fixture：多行 <tr>、其中一行有文件名但缺 MD5（后面紧跟另一份资产的哈希）
+    html = MYSQL_PAGE_FIXTURE.read_text(encoding="utf-8")
+    table = mr.parse_mysql_md5_table(html)
     assert table["mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz"] == "b" * 32
+    assert table["mysql-8.4.13-linux-glibc2.28-x86_64.tar.gz"] == "a" * 32
+    # 缺 MD5 的行不能跨行借用下一行的哈希
+    assert "mysql-8.4.13-linux-glibc2.28-x86_64.tar.xz" not in table
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self) -> bytes:
+        return self._body
+
+
+def _http_error(url: str, code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(url, code, "boom", headers, None)
+
+
+def test_http_retries_5xx_and_honors_retry_after(monkeypatch):
+    calls = []
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(1)
+        if len(calls) == 1:
+            raise _http_error(req.full_url, 503, retry_after="0")
+        return _FakeResponse(b'{"ok": true}')
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake_urlopen)
+    assert mr.http_json("https://api.github.com/repos/x") == {"ok": True}
+    assert len(calls) == 2
+
+
+def test_http_retries_network_error_then_succeeds(monkeypatch):
+    monkeypatch.setattr(mr, "HTTP_BACKOFF", 0)
+    calls = []
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(1)
+        if len(calls) == 1:
+            raise urllib.error.URLError("connection reset")
+        return _FakeResponse(b"hello")
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake_urlopen)
+    assert mr.http_text("https://example.com/x") == "hello"
+
+
+def test_http_gives_up_after_max_attempts(monkeypatch):
+    monkeypatch.setattr(mr, "HTTP_BACKOFF", 0)
+    calls = []
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(1)
+        raise _http_error(req.full_url, 502)
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(urllib.error.HTTPError):
+        mr.http_json("https://example.com/x")
+    assert len(calls) == mr.HTTP_ATTEMPTS
+
+
+def test_http_403_without_retry_after_points_to_github_token(monkeypatch):
+    def fake_urlopen(req, timeout=None):
+        raise _http_error(req.full_url, 403)
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(SystemExit, match="GITHUB_TOKEN"):
+        mr.http_json("https://api.github.com/repos/x")
+
+
+def test_unknown_catalog_fails_fast(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "monitoring:\n"
+        "  components:\n"
+        "    broken:\n"
+        "      catalog: adoptum\n"
+        "      version: '1.0'\n"
+        "      single: true\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(RESOLVER), "--config", str(cfg),
+         "--section", "monitoring", "--dry-run"],
+        text=True,
+        capture_output=True,
+        cwd=str(REPO_ROOT),
+    )
+    assert proc.returncode != 0
+    assert "未知 catalog" in proc.stderr
+    assert "adoptum" in proc.stderr
+
+
+MAVEN_COMP = {
+    "catalog": "direct",
+    "version": "3.9.9",
+    "single": True,
+    "assets": {"default": "apache-maven-{version}-bin.tar.gz"},
+    "urls": {"default": "https://example.com/{version}/apache-maven-{version}-bin.tar.gz"},
+    "checksums": {
+        "bare": True,
+        "algorithm": "sha512",
+        "url": "https://example.com/{version}/apache-maven-{version}-bin.tar.gz.sha512",
+    },
+}
+
+
+def test_local_direct_bare_reads_sidecar_by_url_basename(tmp_path):
+    (tmp_path / "apache-maven-3.9.9-bin.tar.gz.sha512").write_text(
+        "AB12 CD34\n", encoding="utf-8"
+    )
+    entry = mr.build_entry("apache-maven", MAVEN_COMP, "default", None, [], local=str(tmp_path))
+    assert entry["url"] == f"{tmp_path}/apache-maven-3.9.9-bin.tar.gz"
+    assert entry["expected_hash"] == "ab12cd34"
+    assert entry["checksums"] == ""
+
+
+def test_local_direct_bare_without_sidecar_leaves_hash_empty(tmp_path):
+    entry = mr.build_entry("apache-maven", MAVEN_COMP, "default", None, [], local=str(tmp_path))
+    assert entry["expected_hash"] == ""
+
+
+def test_local_sonatype_reads_sidecar(tmp_path):
+    comp = {
+        "catalog": "sonatype",
+        "version": "3.98.1-01",
+        "assets": {"amd64": "nexus-{version}-linux-x86_64.tar.gz"},
+        "url": "https://example.com/nexus/3/{asset}",
+        "checksums": {"url": "https://example.com/nexus/3/{asset}.sha256"},
+    }
+    (tmp_path / "nexus-3.98.1-01-linux-x86_64.tar.gz.sha256").write_text(
+        "abcd\n", encoding="utf-8"
+    )
+    entry = mr.build_entry("nexus", comp, "amd64", None, [], local=str(tmp_path))
+    assert entry["expected_hash"] == "abcd"
 
 
 def test_mysql_minimal_entry_marks_transform_and_strip():

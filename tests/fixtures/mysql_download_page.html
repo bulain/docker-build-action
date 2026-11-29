@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<body>
+<table id="tableId" class="downloads">
+  <thead>
+    <tr>
+      <th>Select</th>
+      <th>Product</th>
+      <th>Architecture</th>
+      <th>Download</th>
+      <th>MD5 Checksum</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr class="odd">
+      <!-- 缺 MD5 的行：跨行正则会把下一行的哈希错配到这里，并吞掉下一行 -->
+      <td><a href="/get/p/1">Download</a></td>
+      <td>
+        <strong>(mysql-8.4.13-linux-glibc2.28-x86_64.tar.xz)</strong>
+      </td>
+      <td>x86_64</td>
+      <td><a href="/get/p/1">Only signature</a></td>
+    </tr>
+    <tr class="even">
+      <td><a href="/get/p/2">Download</a></td>
+      <td>
+        <strong>(mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz)</strong>
+      </td>
+      <td>aarch64</td>
+      <td>
+        <code class="md5">bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code>
+      </td>
+    </tr>
+    <tr class="odd">
+      <td><a href="/get/p/3">Download</a></td>
+      <td>
+        <strong>(mysql-8.4.13-linux-glibc2.28-x86_64.tar.gz)</strong>
+      </td>
+      <td>x86_64</td>
+      <td>
+        <code class="md5">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</body>
+</html>
