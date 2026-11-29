@@ -137,6 +137,7 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
 config.yaml                    唯一配置源
 scripts/common.sh              源配置、下载校验、静态植入校验、打包
 scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
+scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 共用的 vendor 下载与静态编译
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
 scripts/openresty.sh           OpenResty 构建（同样静态植入）
 scripts/valkey.sh              valkey 构建

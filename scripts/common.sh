@@ -141,22 +141,6 @@ extract_source() {
   tar -xf "$archive" -C "$dest"
 }
 
-# build_libxcrypt <解压后的源码目录>
-# 静态构建 libcrypt.a，供 nginx 静态链接；el7 的 automake 1.13 需放宽 Makefile.am 要求。
-build_libxcrypt() {
-  local src="$1"
-  cd "$src"
-  if [ ! -f configure ]; then
-    if [ "${TARGET_OS}" = "el7" ]; then
-      sed -i 's/^\([[:space:]]*\)1\.14/\11.13/' Makefile.am || true
-    fi
-    autoreconf -fiv
-  fi
-  ./configure --prefix="$src/build" --enable-static --disable-shared --with-pic
-  make -j"$(nproc_jobs)"
-  make install
-}
-
 # 校验二进制未动态依赖本应静态植入的库。判定依据是 readelf 的 NEEDED 项。
 verify_static_embed() {
   local bin="$1" name="$2" needed

@@ -5,6 +5,8 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
+# shellcheck source=lib/vendor.sh
+. "$SCRIPT_DIR/lib/vendor.sh"
 
 : "${PKG:?缺少 PKG}"
 : "${PKG_VERSION:?缺少 PKG_VERSION}"
@@ -12,16 +14,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${SOURCE_DIR_NAME:?缺少 SOURCE_DIR_NAME}"
 : "${PKG_PREFIX:?缺少 PKG_PREFIX}"
 : "${OUTPUT_DIR:?缺少 OUTPUT_DIR}"
-: "${VENDOR_OPENSSL:?缺少 VENDOR_OPENSSL}"
-: "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
-: "${VENDOR_PCRE2:?缺少 VENDOR_PCRE2}"
-: "${VENDOR_PCRE2_URL:?缺少 VENDOR_PCRE2_URL}"
-: "${VENDOR_ZLIB_PACKAGE:?缺少 VENDOR_ZLIB_PACKAGE}"
-: "${VENDOR_ZLIB_VERSION:?缺少 VENDOR_ZLIB_VERSION}"
-: "${VENDOR_ZLIB_URL:?缺少 VENDOR_ZLIB_URL}"
-: "${VENDOR_ZLIB_DIR:?缺少 VENDOR_ZLIB_DIR}"
-: "${VENDOR_LIBCRYPT:?缺少 VENDOR_LIBCRYPT}"
-: "${VENDOR_LIBCRYPT_URL:?缺少 VENDOR_LIBCRYPT_URL}"
+vendor_require_env
 
 SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
@@ -35,25 +28,7 @@ cd "$SOURCE_ROOT"
 fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"
 extract_source "$PKG-$PKG_VERSION.tar.gz" "$SOURCE_ROOT"
 
-fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" "openssl"
-extract_source "openssl-$VENDOR_OPENSSL.tar.gz" "$SOURCE_ROOT"
-
-fetch_source "$VENDOR_PCRE2_URL" "pcre2-$VENDOR_PCRE2.tar.gz" "pcre2"
-extract_source "pcre2-$VENDOR_PCRE2.tar.gz" "$SOURCE_ROOT"
-
-fetch_source "$VENDOR_ZLIB_URL" "$VENDOR_ZLIB_DIR.tar.gz" "$VENDOR_ZLIB_PACKAGE"
-extract_source "$VENDOR_ZLIB_DIR.tar.gz" "$SOURCE_ROOT"
-
-LIBCRYPT_ARCHIVE=$(basename "$VENDOR_LIBCRYPT_URL")
-fetch_source "$VENDOR_LIBCRYPT_URL" "$LIBCRYPT_ARCHIVE" "libxcrypt"
-extract_source "$LIBCRYPT_ARCHIVE" "$SOURCE_ROOT"
-
-OPENSSL_DIR="$SOURCE_ROOT/openssl-$VENDOR_OPENSSL"
-PCRE2_DIR="$SOURCE_ROOT/pcre2-$VENDOR_PCRE2"
-ZLIB_DIR="$SOURCE_ROOT/$VENDOR_ZLIB_DIR"
-LIBCRYPT_DIR="$SOURCE_ROOT/libxcrypt-$VENDOR_LIBCRYPT"
-
-build_libxcrypt "$LIBCRYPT_DIR"
+vendor_fetch_all "$SOURCE_ROOT"
 
 cd "$SOURCE_ROOT/$SOURCE_DIR_NAME"
 
@@ -73,15 +48,7 @@ if [ "${TARGET_OS}" = "el7" ]; then
   sed -i 's/CJSON_CFLAGS="-g -fpic"/CJSON_CFLAGS="-g -fpic -std=gnu99"/' Makefile
 fi
 
-# zlib-ng 必须用 --zlib-compat 预编译 libz.a；放在 configure 之后，
-# 保证 libz.a 比 objs/Makefile 新，make 时不会触发 distclean 重建。
-if [ "$VENDOR_ZLIB_PACKAGE" = "zlib-ng" ]; then
-  (
-    cd "$ZLIB_DIR"
-    CFLAGS="-fPIC" ./configure --zlib-compat
-    make -j"$(nproc_jobs)" libz.a
-  )
-fi
+prebuild_zlib_ng "$ZLIB_DIR"
 
 make -j"$(nproc_jobs)"
 make install
