@@ -309,7 +309,7 @@ middleware:
       # 选 gnu（glibc）变体，与目标 EL 系统一致；上游同时发 musl 变体，不镜像。
       # 资产是 zip：与 alloy 一样保持原压缩类型，不解压不转格式。
       repo: "rustfs/rustfs"
-      version: "1.0.6"
+      version: "1.0.7"
       assets:
         amd64: "rustfs-linux-x86_64-gnu-v{version}.zip"
         arm64: "rustfs-linux-aarch64-gnu-v{version}.zip"

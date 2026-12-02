@@ -89,7 +89,7 @@ SILO / mcli（pgsty 的 MinIO 发行线）、RustFS 服务端 / RustFS CLI、Rab
 GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例外，产物统一为自制/官方 minimal 包。
 
 - 配置：`config.yaml` 的 `middleware` 段，每个组件在 `components` 下一条；入口脚本为 `scripts/<name>.sh`。
-- 当前镜像：silo / mcli `20261112000000.0.0`，rustfs `1.0.6`（gnu zip），rustfs-cli `0.1.37`（gnu tar.gz），
+- 当前镜像：silo / mcli `20261112000000.0.0`，rustfs `1.0.7`（gnu zip），rustfs-cli `0.1.37`（gnu tar.gz），
   rabbitmq-server 三条维护主线 `4.4.1` / `4.2.9`（组件 rabbitmq-server-4.2）/ `3.13.7`（组件 rabbitmq-server-3.13，
   均 generic-unix 单包，一组件一版本），nacos 三条维护主线 `3.3.0` / `3.2.4`（nacos-server-3.2）/
   `2.5.5`（nacos-server-2.5，均单包），rocketmq `5.5.1`（archive.apache.org 直链，bin-release zip 单包），
