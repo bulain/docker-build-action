@@ -704,6 +704,23 @@ packages:
       version: "1.26.10"
       url: "https://go.dev/dl/go{version}.linux-{goarch}.tar.gz"
 
+  python:
+    enabled: true
+    version: "3.13.18"
+    # el7 的 gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7 都不满足 3.13 的最低要求
+    # （C11 编译器 / OpenSSL 1.1.1 / SQLite 3.15.2），只做 el8 及以上
+    os: [el8, el9, el10]
+    arches: [amd64, arm64]
+    install_prefix: "/data/python"
+    source_url: "https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz"
+    source_dir: "Python-{version}"
+    # 与发行版构建一致启用 PGO（构建时间约 2–3 倍）；不加 --with-lto，
+    # el8 的 gcc 8.5 上 LTO 收益有限、构建风险更大。
+    # --with-ensurepip=upgrade 让 make install 自带 pip（用源码内捆绑的 wheel，不联网）
+    configure_args: >-
+      --enable-optimizations
+      --with-ensurepip=upgrade
+
   erlang:
     enabled: true
     version: "27.3.4.19"

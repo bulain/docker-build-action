@@ -1,6 +1,7 @@
 # docker-build-action
 
-从官方源码编译 nginx / OpenResty / valkey / redis / Erlang / PostgreSQL / HAProxy / Orchestrator，产出 el7–el10 × amd64/arm64 的 tar.gz；
+从官方源码编译 nginx / OpenResty / valkey / redis / PostgreSQL / HAProxy / Orchestrator / Erlang / Python，
+产出 el7–el10 × amd64/arm64 的 tar.gz（Python 3.13 只做 el8–el10）；
 同时把 Percona、监控类（Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs 等）、中间件类
 （SILO / mcli、RustFS / RustFS CLI、RabbitMQ、Nacos）与 JDK 类（Adoptium Temurin 8 / 17 / 21 / 25）的上游发布件镜像到同一个 OSS。
 
@@ -29,12 +30,13 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 
 - 软件开关：`packages.<pkg>.enabled`。`false` 时矩阵为空，workflow 直接绿过。
 - 软件版本：`packages.<pkg>.version`；按档位覆盖用 `packages.<pkg>.versions.<os>`。
-- 目标范围：`os` / `arches` 列表可收窄，例如 valkey 只做 el8 以上。
+- 目标范围：`os` / `arches` 列表可收窄，例如 python 只做 el8 及以上。
 - 手动指定版本：`workflow_dispatch` 的 `version` 输入覆盖配置值。
 - 覆盖 OSS 已有产物：手动触发时勾选 `force`；默认跳过已存在文件。
 
-当前状态：8 个包（nginx / openresty / valkey / redis / postgresql / haproxy / orchestrator / erlang）
-全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。
+当前状态：9 个包（nginx / openresty / valkey / redis / postgresql / haproxy / orchestrator / erlang / python）
+全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。python 当前版本 `3.13.18`，
+只做 el8–el10（见「已知限制」）。
 
 erlang 当前版本 `27.3.4.19`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。el7 的 OpenSSL 1.0.2 缺少 OTP crypto 需要的 1.1+ API，构建时会自编译 `vendor.openssl`（1.1.1w）共享库并装到 `/data/erlang` 下。
 
@@ -145,6 +147,7 @@ scripts/openresty.sh           OpenResty 构建（同样静态植入）
 scripts/valkey.sh              valkey 构建
 scripts/redis.sh               redis 构建
 scripts/erlang.sh              Erlang/OTP 构建
+scripts/python.sh              CPython 构建（PGO，链接系统动态库）
 scripts/postgresql.sh          PostgreSQL 构建（含 contrib）
 scripts/haproxy.sh             HAProxy 构建（同样静态植入四库）
 scripts/orchestrator.sh        Orchestrator 构建（Go + cgo/vendored sqlite）
@@ -175,6 +178,7 @@ scripts/gen_matrix.py          config.yaml -> Actions matrix
 .github/workflows/valkey.yml   valkey 手动入口
 .github/workflows/redis.yml    redis 手动入口
 .github/workflows/erlang.yml   erlang 手动入口
+.github/workflows/python.yml   python 手动入口
 .github/workflows/postgresql.yml PostgreSQL 手动入口
 .github/workflows/haproxy.yml  HAProxy 手动入口
 .github/workflows/orchestrator.yml Orchestrator 手动入口
@@ -228,6 +232,10 @@ python3 -m venv .venv
 - valkey / redis 仅 7.2 能在 el7 的 gcc 4.8.5 上编译；8+ 需要 gcc ≥ 4.9。
 - PostgreSQL 链接系统动态库（openssl / readline / zlib / libicu / systemd），不做静态植入；
   目标机需已安装对应 runtime 库。el7 的 gcc 4.8.5 可以编译 17.x。
+- Python 3.13 只做 el8–el10：el7 的 gcc 4.8.5、OpenSSL 1.0.2、SQLite 3.7 分别低于 3.13 要求的
+  C11 编译器、OpenSSL 1.1.1、SQLite 3.15.2。构建启用 PGO（`--enable-optimizations`，耗时约 2–3 倍），
+  链接系统动态库（openssl / sqlite / readline / ncurses / libffi / libuuid / bz2 / lzma / zlib），
+  目标机需已安装对应 runtime 库；pip 由源码自带 wheel 安装，不联网。
 - HAProxy 在 el8 及以上启用 QUIC（`USE_QUIC_OPENSSL_COMPAT`）；el7 的 OpenSSL 1.1.1w 不满足，关闭。
   el7 还需显式 `USE_KTLS=`：`TARGET=linux-glibc` 默认开 KTLS，而 3.10 内核头文件没有 `linux/tls.h`。
 - HAProxy el7 只做 amd64：gcc 4.8.5 在 aarch64 上编译原子操作会 ICE。用 `arches_by_os.<os>` 可按档位收窄架构。
