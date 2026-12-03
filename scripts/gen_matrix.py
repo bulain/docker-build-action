@@ -65,6 +65,8 @@ def main() -> int:
         libxcrypt_url_tpl = (
             pick(vendor["libxcrypt"].get("urls", {}), os_name) or vendor["libxcrypt"]["url"]
         )
+        sqlite_version = vendor["sqlite"]["version"]
+        sqlite_url_tpl = vendor["sqlite"]["url"]
 
         for version in versions:
             # 架构范围可按档位收窄：arches_by_os.<os> 覆盖 arches
@@ -118,6 +120,8 @@ def main() -> int:
                         "pkg_go_url": go_url,
                         "vendor_libxcrypt": libxcrypt_version,
                         "vendor_libxcrypt_url": fill(libxcrypt_url_tpl, libxcrypt_version),
+                        "vendor_sqlite": sqlite_version,
+                        "vendor_sqlite_url": fill(sqlite_url_tpl, sqlite_version),
                         "oss_prefix": oss.get("prefix", ""),
                     }
                 )

@@ -544,6 +544,12 @@ vendor:
     urls:
       # 4.4.18 没有发布附件，只有 tag 快照；无 configure，构建脚本会 autoreconf
       el7: "https://github.com/besser82/libxcrypt/archive/refs/tags/v{version}.tar.gz"
+  sqlite:
+    # 仅 python 的 el7 构建使用（系统 SQLite 3.7 低于 Python 3.13 要求的 3.15.2），
+    # 编译成静态库链接进 _sqlite3。version 是 sqlite.org 文件名里的数字形式
+    # （3.54.1 写作 3540100）；下载路径带发布年份，升级时年份与版本一起改。
+    version: "3540100"
+    url: "https://www.sqlite.org/2026/sqlite-autoconf-{version}.tar.gz"
 
 packages:
   nginx:
@@ -707,9 +713,10 @@ packages:
   python:
     enabled: true
     version: "3.13.18"
-    # el7 的 gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7 都不满足 3.13 的最低要求
-    # （C11 编译器 / OpenSSL 1.1.1 / SQLite 3.15.2），只做 el8 及以上
-    os: [el8, el9, el10]
+    # el7 的系统组件（gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7）不满足 3.13 的最低
+    # 要求（C11 编译器 / OpenSSL 1.1.1 / SQLite 3.15.2），该档位走 scripts/python-el7.sh：
+    # SCLo devtoolset-10 + 自编译共享 OpenSSL + 静态 SQLite；el8+ 仍链接系统动态库
+    os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/python"
     source_url: "https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz"

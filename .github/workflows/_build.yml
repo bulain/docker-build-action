@@ -110,6 +110,8 @@ jobs:
           VENDOR_ZLIB_DIR=${{ matrix.vendor_zlib_dir }}
           VENDOR_LIBCRYPT=${{ matrix.vendor_libxcrypt }}
           VENDOR_LIBCRYPT_URL=${{ matrix.vendor_libxcrypt_url }}
+          VENDOR_SQLITE=${{ matrix.vendor_sqlite }}
+          VENDOR_SQLITE_URL=${{ matrix.vendor_sqlite_url }}
           EL7_VAULT_BASE=${{ matrix.el7_vault_base }}
           OSS_PREFIX=${{ matrix.oss_prefix }}
           EOF

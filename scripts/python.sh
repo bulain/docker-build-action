@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # 在目标档位容器内编译 CPython 并打包。
-# 与 PostgreSQL 的做法一致：链接系统动态库（openssl/sqlite/readline/ncurses/
-# libffi/uuid/bz2/lzma/zlib），目标机需具备对应 runtime 库。
-# el7 的 gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7 不满足 3.13，config 只配到 el8+。
+# el8+ 与 PostgreSQL 的做法一致：链接系统动态库（openssl/sqlite/readline/
+# ncurses/libffi/uuid/bz2/lzma/zlib），目标机需具备对应 runtime 库。
+# el7 的系统组件（gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7）不满足 3.13，
+# 由 python-el7.sh 自带工具链与依赖。
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
+
+if [ "${TARGET_OS:-}" = "el7" ]; then
+  exec bash "$SCRIPT_DIR/python-el7.sh"
+fi
 
 : "${PKG:?缺少 PKG}"
 : "${PKG_VERSION:?缺少 PKG_VERSION}"
