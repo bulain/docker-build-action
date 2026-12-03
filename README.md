@@ -140,6 +140,7 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
 config.yaml                    唯一配置源
 scripts/common.sh              源配置、下载校验、静态植入校验、打包
 scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
+scripts/lib/el7.sh             el7 的 SCLo devtoolset 工具链引导（python / redis / valkey 共用）
 scripts/lib/oss.sh             OSS region 推导、凭据初始化、侧车读取与低速下载
 scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 共用的 vendor 下载与静态编译
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
@@ -230,7 +231,9 @@ python3 -m venv .venv
 
 - el7 源已下线，构建时重写为 vault；`centos:7` 为官方多架构镜像（amd64 + arm64/v8）。若 runner 访问 vault 受限，改 `targets.el7.vault_base` 为镜像站。
 - `--with-http_v3_module` 需要具备 QUIC API 的 OpenSSL，故只在 el9/el10（openssl 3.5.9）启用；el7/el8 的 openssl 版本不满足。
-- valkey / redis 仅 7.2 能在 el7 的 gcc 4.8.5 上编译；8+ 需要 gcc ≥ 4.9。
+- valkey / redis 的 el7 档位与 python 一样切到 SCLo devtoolset-10（gcc 10.2）编译：
+  系统 gcc 4.8.5 缺少 8+/9+ 需要的 C11 atomics。malloc 统一用系统 libc
+  （自带 jemalloc 在 el7 构建失败）。
 - PostgreSQL 链接系统动态库（openssl / readline / zlib / libicu / systemd），不做静态植入；
   目标机需已安装对应 runtime 库。el7 的 gcc 4.8.5 可以编译 17.x。
 - Python 3.13 在 el8–el10 链接系统动态库（openssl / sqlite / readline / ncurses / libffi /

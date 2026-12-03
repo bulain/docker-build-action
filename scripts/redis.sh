@@ -12,20 +12,17 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${PKG_PREFIX:?缺少 PKG_PREFIX}"
 : "${OUTPUT_DIR:?缺少 OUTPUT_DIR}"
 
-# redis 8+ 需要 C11 atomics，gcc 4.8.5 编不过；el7 必须锁在 7.2 线。
-if [ "${TARGET_OS}" = "el7" ]; then
-  case "$PKG_VERSION" in
-    7.*) ;;
-    *) die "el7 的 gcc 4.8.5 无法编译 redis ${PKG_VERSION}，请在 config.yaml 的 versions.el7 指定 7.x" ;;
-  esac
-fi
-
 SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
 
 configure_repos
 install_packages gcc make tar gzip xz ca-certificates
 ensure_curl
+
+# redis 8+ 需要 C11 atomics，系统 gcc 4.8.5 编不过；el7 切到 SCLo devtoolset-10
+if [ "${TARGET_OS}" = "el7" ]; then
+  el7_enable_devtoolset
+fi
 
 cd "$SOURCE_ROOT"
 

@@ -10,6 +10,8 @@ set -euo pipefail
 
 # shellcheck source=lib/archive.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/archive.sh"
+# shellcheck source=lib/el7.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/el7.sh"
 
 log() { printf '[build] %s\n' "$*" >&2; }
 die() { printf '[build] ERROR: %s\n' "$*" >&2; exit 1; }

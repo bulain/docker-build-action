@@ -631,14 +631,13 @@ packages:
   valkey:
     enabled: true
     version: "9.1.4"
-    versions:
-      el7: "7.2.16"       # valkey 9.x 需 C11/GCC 5+；el7 的 gcc 4.8.5 只能编 7.2
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/redis"   # 与现网 Redis 部署目录保持一致
     source_url: "https://github.com/valkey-io/valkey/archive/refs/tags/{version}.tar.gz"
     source_dir: "valkey-{version}"
-    # el7 上自带的 jemalloc 编译失败（persist-settings Error），改用系统 libc malloc
+    # el7 系统 gcc 4.8.5 不满足 9.x 的 C11 要求，构建时切到 SCLo devtoolset-10（gcc 10.2）；
+    # 自带的 jemalloc 在 el7 编译失败（persist-settings Error），继续用系统 libc malloc
     make_args:
       default: ""
       el7: "MALLOC=libc"
@@ -646,14 +645,13 @@ packages:
   redis:
     enabled: true
     version: "8.10.3"
-    versions:
-      el7: "7.2.17"       # redis 8.x 需 C11/GCC 5+；el7 的 gcc 4.8.5 只能编 7.2
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/redis"   # 与现网 Redis 部署目录保持一致
     source_url: "https://download.redis.io/releases/redis-{version}.tar.gz"
     source_dir: "redis-{version}"
-    # el7 上自带 jemalloc 编译失败，改用系统 libc malloc
+    # el7 系统 gcc 4.8.5 不满足 8.x 的 C11 要求，构建时切到 SCLo devtoolset-10（gcc 10.2）；
+    # 自带的 jemalloc 在 el7 编译失败（persist-settings Error），继续用系统 libc malloc
     make_args:
       default: ""
       el7: "MALLOC=libc"

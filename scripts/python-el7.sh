@@ -30,46 +30,13 @@ mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
 log "构建 ${PKG} ${PKG_VERSION} @ el7/${PKG_ARCH:-unknown}（devtoolset-10 + 自带 OpenSSL/SQLite），前缀 ${PKG_PREFIX}"
 
 configure_repos
+# 系统 gcc 的 C11 不完整，切到 SCLo devtoolset-10
+el7_enable_devtoolset
 
-# SCLo 在 vault 的 base/updates/extras 之外，签名用 SIG key（centos-release-scl
-# 自带，yum 安装它时已按 CentOS-7 主 key 校验）。包自带的 repo 文件指向已下线的
-# mirrorlist，删掉后用同一 vault base 重写。
-install_packages centos-release-scl centos-release-scl-rh
-sclo_key=/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-SCLo
-[ -s "$sclo_key" ] || die "缺少 SCLo SIG key: ${sclo_key}"
-vault="${EL7_VAULT_BASE:-https://vault.centos.org}"
-if [ "$(uname -m)" = "aarch64" ]; then
-  sclo_base="${vault}/altarch/7.9.2009/sclo/aarch64"
-else
-  sclo_base="${vault}/centos/7.9.2009/sclo/x86_64"
-fi
-rm -f /etc/yum.repos.d/CentOS-SCLo-*.repo
-cat > /etc/yum.repos.d/CentOS-SCLo-Vault.repo <<REPO
-[centos-sclo-rh]
-name=CentOS-7 Vault - SCLo rh
-baseurl=${sclo_base}/rh/
-gpgcheck=1
-gpgkey=file://${sclo_key}
-enabled=1
-
-[centos-sclo-sclo]
-name=CentOS-7 Vault - SCLo sclo
-baseurl=${sclo_base}/sclo/
-gpgcheck=1
-gpgkey=file://${sclo_key}
-enabled=1
-REPO
-
-install_packages devtoolset-10-gcc make perl tar gzip xz ca-certificates \
+install_packages make perl tar gzip xz ca-certificates \
   zlib-devel bzip2-devel xz-devel libffi-devel libuuid-devel \
   readline-devel ncurses-devel
 ensure_curl
-
-# enable 脚本对 MANPATH 没做空值保护，set -u 下直接 source 会报 unbound variable
-set +u
-. /opt/rh/devtoolset-10/enable
-set -u
-gcc --version | awk 'NR==1' >&2
 
 cd "$SOURCE_ROOT"
 
