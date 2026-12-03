@@ -30,7 +30,7 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 
 - 软件开关：`packages.<pkg>.enabled`。`false` 时矩阵为空，workflow 直接绿过。
 - 软件版本：`packages.<pkg>.version`；按档位覆盖用 `packages.<pkg>.versions.<os>`。
-- 目标范围：`os` / `arches` 列表可收窄，例如 haproxy 在 el7 只做 amd64（`arches_by_os`）。
+- 目标范围：`os` / `arches` 列表可收窄；个别包可用 `arches_by_os.<os>` 按档位再收窄架构。
 - 手动指定版本：`workflow_dispatch` 的 `version` 输入覆盖配置值。
 - 覆盖 OSS 已有产物：手动触发时勾选 `force`；默认跳过已存在文件。
 
@@ -140,7 +140,7 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
 config.yaml                    唯一配置源
 scripts/common.sh              源配置、下载校验、静态植入校验、打包
 scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
-scripts/lib/el7.sh             el7 的 SCLo devtoolset 工具链引导（python / redis / valkey 共用）
+scripts/lib/el7.sh             el7 的 SCLo devtoolset 工具链引导（python / redis / valkey / haproxy 共用）
 scripts/lib/oss.sh             OSS region 推导、凭据初始化、侧车读取与低速下载
 scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 共用的 vendor 下载与静态编译
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
@@ -246,7 +246,8 @@ python3 -m venv .venv
   devtoolset 来自 centos-sclo-rh 仓库（同一 vault base，签名走 SCLo SIG key）。
 - HAProxy 在 el8 及以上启用 QUIC（`USE_QUIC_OPENSSL_COMPAT`）；el7 的 OpenSSL 1.1.1w 不满足，关闭。
   el7 还需显式 `USE_KTLS=`：`TARGET=linux-glibc` 默认开 KTLS，而 3.10 内核头文件没有 `linux/tls.h`。
-- HAProxy el7 只做 amd64：gcc 4.8.5 在 aarch64 上编译原子操作会 ICE。用 `arches_by_os.<os>` 可按档位收窄架构。
+- HAProxy 的 el7 档位（含 arm64）用 SCLo devtoolset-10 编译：系统 gcc 4.8.5 在 aarch64 上
+  编译原子操作会 ICE；vendored 四库同用新工具链。
 - Orchestrator 用 `packages.<pkg>.go` 指定 Go SDK（按架构取官方 tarball，不校验哈希），
   源码包自带 vendor，构建不联网；cgo 依赖 gcc，产物动态依赖 glibc。
 - ossutil 固定 v2（版本号只在 `.github/actions/install-ossutil/action.yml` 维护），

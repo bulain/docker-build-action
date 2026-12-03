@@ -23,6 +23,12 @@ configure_repos
 install_packages gcc make perl tar gzip xz ca-certificates patch autoconf automake libtool
 ensure_curl
 
+# el7 系统 gcc 4.8.5 在 aarch64 上编译原子操作会 ICE（atomic_fetch_adddi）；
+# 与 python / redis / valkey 一样切到 SCLo devtoolset-10，vendored 四库同用新工具链
+if [ "${TARGET_OS}" = "el7" ]; then
+  el7_enable_devtoolset
+fi
+
 cd "$SOURCE_ROOT"
 
 fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"

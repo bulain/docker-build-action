@@ -68,12 +68,17 @@ def test_cli_version_override_wins_over_config(tmp_path, base_config):
 
 
 def test_arches_by_os_narrows_architectures(tmp_path, base_config):
-    result = run_matrix(tmp_path, base_config, "haproxy")
+    pkg = base_config["packages"]["nginx"]
+    pkg["os"] = ["el7", "el9"]
+    pkg["arches"] = ["amd64", "arm64"]
+    pkg["arches_by_os"] = {"el7": ["amd64"]}
+    result = run_matrix(tmp_path, base_config, "nginx")
     include = result["matrix"]["include"]
     el7 = [e for e in include if e["target_os"] == "el7"]
-    assert el7, "haproxy 应包含 el7 档位"
-    assert all(e["target_arch"] == "amd64" for e in el7)
-    assert any(e["target_arch"] == "arm64" for e in include)
+    assert el7, "应在 el7 档位生成条目"
+    assert {e["target_arch"] for e in el7} == {"amd64"}
+    el9 = [e for e in include if e["target_os"] == "el9"]
+    assert {e["target_arch"] for e in el9} == {"amd64", "arm64"}
 
 
 def test_entry_has_no_hash_fields_and_expands_go_url(tmp_path, base_config):
