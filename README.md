@@ -230,6 +230,7 @@ python3 -m venv .venv
 ## 已知限制
 
 - el7 源已下线，构建时重写为 vault；`centos:7` 为官方多架构镜像（amd64 + arm64/v8）。若 runner 访问 vault 受限，改 `targets.el7.vault_base` 为镜像站。
+  aarch64 的包由 AltArch SIG 的 AArch64 key（305d49d6）签名，`configure_repos` 会连同主 key（f4a80eb5）一起校验导入。
 - `--with-http_v3_module` 需要具备 QUIC API 的 OpenSSL，故只在 el9/el10（openssl 3.5.9）启用；el7/el8 的 openssl 版本不满足。
 - valkey / redis 的 el7 档位与 python 一样切到 SCLo devtoolset-10（gcc 10.2）编译：
   系统 gcc 4.8.5 缺少 8+/9+ 需要的 C11 atomics。malloc 统一用系统 libc

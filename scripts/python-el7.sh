@@ -67,14 +67,24 @@ fetch_source "$SOURCE_URL" "$SOURCE_DIR_NAME.tar.xz" "$PKG"
 extract_source "$SOURCE_DIR_NAME.tar.xz" "$SOURCE_ROOT"
 cd "$SOURCE_ROOT/$SOURCE_DIR_NAME"
 
+# SQLite 只有静态库，CPython 探测 sqlite 时用 AC_CHECK_LIB 逐个链接 sqlite3_*
+# 函数：测试链接会把 libsqlite3.a 整个拉进来，而 configure 的全局 LIBS 里没有
+# libm/libdl/libpthread（-lm 走的是单独的 LIBM 变量），探测失败后 _sqlite3 会
+# 被静默跳过。预置 LIBSQLITE3_* 让探测和模块链接都带上依赖，也绕开了
+# pkg-config（el7 镜像不带 pkgconfig；预置变量时 PKG_CHECK_MODULES 直接采用）。
+export LIBSQLITE3_CFLAGS="-I$SQLITE_PREFIX/include"
+export LIBSQLITE3_LIBS="-L$SQLITE_PREFIX/lib -lsqlite3 -lm -ldl -lpthread"
 export CPPFLAGS="-I$SQLITE_PREFIX/include"
 export LDFLAGS="-L$SQLITE_PREFIX/lib"
-export PKG_CONFIG_PATH="$SQLITE_PREFIX/lib/pkgconfig"
 # shellcheck disable=SC2086  # configure 参数需要按空格拆分
 ./configure --prefix="$PKG_PREFIX" \
   --with-openssl="$SSL_PREFIX" \
   --with-openssl-rpath=auto \
   ${PKG_CONFIGURE_ARGS:-}
+# 探测失败时 configure 只把模块标记为 missing（Setup.stdlib 里该行被 # 注释），
+# 要到 import 才暴露；提前拦下
+grep -q '^_sqlite3 ' Modules/Setup.stdlib \
+  || die "configure 未启用 _sqlite3 模块（静态 SQLite 探测失败，检查 LIBSQLITE3_LIBS）"
 make -j"$(nproc_jobs)"
 make install
 
