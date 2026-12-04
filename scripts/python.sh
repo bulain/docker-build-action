@@ -28,8 +28,9 @@ if [ "${TARGET_OS}" = "el7" ]; then
   # 系统 gcc 4.8.5 的 C11 不完整，vendored 依赖与 CPython 同用 gcc 10 编译
   el7_enable_devtoolset
 fi
-# READLINE 8 与 NCURSES 6 从源码编译，gcc/make 必需；autoconf 无需（都用发布包自带 configure）
-install_packages gcc make tar gzip xz ca-certificates libuuid-devel
+# READLINE 8 与 NCURSES 6 从源码编译，gcc/make 必需；autoconf 无需（都用发布包自带 configure）。
+# ncurses 6.6 的 configure 是 perl 脚本（且构建期还要 perl），必须装 perl。
+install_packages gcc make tar gzip xz ca-certificates libuuid-devel perl
 ensure_curl
 
 cd "$SOURCE_ROOT"
