@@ -245,7 +245,10 @@ python3 -m venv .venv
   （`--enable-optimizations`，耗时约 2–3 倍）。
 - Python 的 el7 档位：系统 gcc 4.8.5（C11 不完整）切到 SCLo devtoolset-10（gcc 10.2）编译，
   OpenSSL 用 `vendor.openssl` 的 1.1.1w（1.1.1 已 EOL，但 el7 档位维持不升）；devtoolset 来自
-  centos-sclo-rh 仓库（同一 vault base，签名走 SCLo SIG key）。
+  centos-sclo-rh 仓库（同一 vault base，签名走 SCLo SIG key）。该档位另带共享 libxcrypt
+  （`lib/libcrypt.so.1`）：el7 的系统 libcrypt 来自 glibc 2.17，不支持 bcrypt，
+  ansible 的 `password_hash('bcrypt')` 会失败；python 二进制自带指向前缀 lib 的 rpath，
+  ansible 进程 `dlopen("libcrypt.so.1")` 即命中前缀内那份，目标机无需环境变量。
 - HAProxy 在 el8 及以上启用 QUIC（`USE_QUIC_OPENSSL_COMPAT`）；el7 的 OpenSSL 1.1.1w 不满足，关闭。
   el7 还需显式 `USE_KTLS=`：`TARGET=linux-glibc` 默认开 KTLS，而 3.10 内核头文件没有 `linux/tls.h`。
 - HAProxy 的 el7 档位（含 arm64）用 SCLo devtoolset-10 编译：系统 gcc 4.8.5 在 aarch64 上

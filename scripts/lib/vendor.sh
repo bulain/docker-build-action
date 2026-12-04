@@ -20,9 +20,10 @@ vendor_require_env() {
   : "${VENDOR_LIBCRYPT_URL:?缺少 VENDOR_LIBCRYPT_URL}"
 }
 
-# build_libxcrypt <解压后的源码目录>
-# 静态构建 libcrypt.a，供 nginx/haproxy 静态链接；el7 的 automake 1.13 需放宽 Makefile.am 要求。
-build_libxcrypt() {
+# libxcrypt_generate_configure <解压后的源码目录>
+# 发行版 tarball 自带 configure；GitHub tag 快照没有，需 autoreconf 生成，
+# 且 el7 的 automake 1.13 低于 Makefile.am 要求的 1.14，先放宽版本线。
+libxcrypt_generate_configure() {
   local src="$1"
   cd "$src"
   if [ ! -f configure ]; then
@@ -31,7 +32,27 @@ build_libxcrypt() {
     fi
     autoreconf -fiv
   fi
+}
+
+# build_libxcrypt <解压后的源码目录>
+# 静态构建 libcrypt.a，供 nginx/haproxy 静态链接。
+build_libxcrypt() {
+  local src="$1"
+  libxcrypt_generate_configure "$src"
   ./configure --prefix="$src/build" --enable-static --disable-shared --with-pic
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_libxcrypt_shared <解压后的源码目录> <安装前缀>
+# 共享 libxcrypt 装进 <前缀>/lib（soname libcrypt.so.1），供 CPython 运行时
+# dlopen 加载：el7 的系统 libcrypt 来自 glibc 2.17，不支持 bcrypt（$2b$），
+# ansible 的 password_hash('bcrypt') 会直接失败。python 二进制自带
+# RPATH=<前缀>/lib，装进前缀即可被 ansible 进程命中，目标机无需环境变量。
+build_libxcrypt_shared() {
+  local src="$1" prefix="$2"
+  libxcrypt_generate_configure "$src"
+  ./configure --prefix="$prefix" --enable-shared --disable-static --with-pic
   make -j"$(nproc_jobs)"
   make install
 }
@@ -119,7 +140,8 @@ prebuild_zlib_ng() {
 # 全部装进同一个 <prefix>（共享库进 <prefix>/lib、.pc 进 <prefix>/lib/pkgconfig、
 # 头文件进 <prefix>/include），CPython 靠 PKG_CONFIG_PATH + CPPFLAGS/LDFLAGS 找到。
 
-# python 不用 pcre2 / libcrypt，只校验它自己那 8 个依赖 + zlib 的打包字段
+# python 不用 pcre2 / libcrypt，只校验它自己那 8 个依赖 + zlib 的打包字段；
+# libxcrypt 仅 el7 档位携带（由 vendor_fetch_libxcrypt_python 单独取）。
 vendor_require_python_env() {
   : "${VENDOR_OPENSSL:?缺少 VENDOR_OPENSSL}"
   : "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
@@ -179,6 +201,20 @@ vendor_fetch_python_all() {
   PYPLUS_LIBFFI_DIR="$root/libffi-$VENDOR_LIBFFI"
   PYPLUS_READLINE_DIR="$root/readline-$VENDOR_READLINE"
   PYPLUS_NCURSES_DIR="$root/ncurses-$VENDOR_NCURSES"
+}
+
+# vendor_fetch_libxcrypt_python <源码根目录>
+# el7 档位额外携带共享 libxcrypt：下载并解压，导出 PYPLUS_LIBCRYPT_DIR。
+# 只有该档位调用，VENDOR_LIBCRYPT* 缺失不影响其它档位。
+vendor_fetch_libxcrypt_python() {
+  local root="$1" libxcrypt_archive
+  cd "$root"
+  : "${VENDOR_LIBCRYPT:?缺少 VENDOR_LIBCRYPT}"
+  : "${VENDOR_LIBCRYPT_URL:?缺少 VENDOR_LIBCRYPT_URL}"
+  libxcrypt_archive=$(basename "$VENDOR_LIBCRYPT_URL")
+  fetch_source "$VENDOR_LIBCRYPT_URL" "$libxcrypt_archive" libxcrypt
+  extract_source "$libxcrypt_archive" "$root"
+  PYPLUS_LIBCRYPT_DIR="$root/libxcrypt-$VENDOR_LIBCRYPT"
 }
 
 # build_openssl_shared_python <源码目录> <前缀>
