@@ -67,6 +67,14 @@ def main() -> int:
         )
         sqlite_version = vendor["sqlite"]["version"]
         sqlite_url_tpl = vendor["sqlite"]["url"]
+        # python 自带的其余依赖：与 sqlite 一样的单版本 + 可选按档位覆盖
+        # （versions 字典，或裸 version 字符串）
+        py_deps = {}
+        for name in ("bzip2", "xz", "libffi", "readline", "ncurses"):
+            dep = vendor[name]
+            dep_version = pick(dep.get("versions", dep["version"]), os_name)
+            dep_url_tpl = pick(dep.get("urls", {}), os_name) or dep["url"]
+            py_deps[name] = (dep_version, fill(dep_url_tpl, dep_version))
 
         for version in versions:
             # 架构范围可按档位收窄：arches_by_os.<os> 覆盖 arches
@@ -122,6 +130,16 @@ def main() -> int:
                         "vendor_libxcrypt_url": fill(libxcrypt_url_tpl, libxcrypt_version),
                         "vendor_sqlite": sqlite_version,
                         "vendor_sqlite_url": fill(sqlite_url_tpl, sqlite_version),
+                        "vendor_bzip2": py_deps["bzip2"][0],
+                        "vendor_bzip2_url": py_deps["bzip2"][1],
+                        "vendor_xz": py_deps["xz"][0],
+                        "vendor_xz_url": py_deps["xz"][1],
+                        "vendor_libffi": py_deps["libffi"][0],
+                        "vendor_libffi_url": py_deps["libffi"][1],
+                        "vendor_readline": py_deps["readline"][0],
+                        "vendor_readline_url": py_deps["readline"][1],
+                        "vendor_ncurses": py_deps["ncurses"][0],
+                        "vendor_ncurses_url": py_deps["ncurses"][1],
                         "oss_prefix": oss.get("prefix", ""),
                     }
                 )

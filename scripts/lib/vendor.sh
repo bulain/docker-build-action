@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# nginx / OpenResty / HAProxy 共用的 vendor 依赖下载与静态编译。
-# 由三个构建脚本在 source common.sh 之后 source；依赖 common.sh 的
+# nginx / OpenResty / HAProxy 的 vendor 静态植入，以及 python 全档位自带的
+# 运行时依赖（openssl/sqlite/zlib/bzip2/xz/libffi/readline/ncurses）。
+# 由构建脚本在 source common.sh 之后 source；依赖 common.sh 的
 # fetch_source/extract_source/nproc_jobs 与 VENDOR_* 环境变量。
 # shellcheck disable=SC2164  # 调用方都启用 set -e，cd 失败会直接退出
-# shellcheck disable=SC2034  # OPENSSL_DIR/PCRE2_DIR/ZLIB_DIR 供调用脚本使用
+# shellcheck disable=SC2034  # *_DIR 由 vendor_fetch_* 导出、供调用脚本使用
 
 # vendor_require_env：确认 vendor 依赖的版本与 URL 都已注入，缺失即失败。
 vendor_require_env() {
@@ -112,4 +113,180 @@ prebuild_zlib_ng() {
   cd "$dir"
   CFLAGS="-fPIC" ./configure --zlib-compat
   make -j"$(nproc_jobs)" libz.a
+}
+
+# ---- python 全档位自带依赖 ----
+# 全部装进同一个 <prefix>（共享库进 <prefix>/lib、.pc 进 <prefix>/lib/pkgconfig、
+# 头文件进 <prefix>/include），CPython 靠 PKG_CONFIG_PATH + CPPFLAGS/LDFLAGS 找到。
+
+# python 不用 pcre2 / libcrypt，只校验它自己那 8 个依赖 + zlib 的打包字段
+vendor_require_python_env() {
+  : "${VENDOR_OPENSSL:?缺少 VENDOR_OPENSSL}"
+  : "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
+  : "${VENDOR_ZLIB_PACKAGE:?缺少 VENDOR_ZLIB_PACKAGE}"
+  : "${VENDOR_ZLIB_VERSION:?缺少 VENDOR_ZLIB_VERSION}"
+  : "${VENDOR_ZLIB_URL:?缺少 VENDOR_ZLIB_URL}"
+  : "${VENDOR_ZLIB_DIR:?缺少 VENDOR_ZLIB_DIR}"
+  : "${VENDOR_SQLITE:?缺少 VENDOR_SQLITE}"
+  : "${VENDOR_SQLITE_URL:?缺少 VENDOR_SQLITE_URL}"
+  : "${VENDOR_BZIP2:?缺少 VENDOR_BZIP2}"
+  : "${VENDOR_BZIP2_URL:?缺少 VENDOR_BZIP2_URL}"
+  : "${VENDOR_XZ:?缺少 VENDOR_XZ}"
+  : "${VENDOR_XZ_URL:?缺少 VENDOR_XZ_URL}"
+  : "${VENDOR_LIBFFI:?缺少 VENDOR_LIBFFI}"
+  : "${VENDOR_LIBFFI_URL:?缺少 VENDOR_LIBFFI_URL}"
+  : "${VENDOR_READLINE:?缺少 VENDOR_READLINE}"
+  : "${VENDOR_READLINE_URL:?缺少 VENDOR_READLINE_URL}"
+  : "${VENDOR_NCURSES:?缺少 VENDOR_NCURSES}"
+  : "${VENDOR_NCURSES_URL:?缺少 VENDOR_NCURSES_URL}"
+}
+
+# vendor_fetch_python_all <源码根目录>
+# 下载并解压 python 自带的 8 个依赖，导出 *_DIR 供各自 build_* 使用。
+vendor_fetch_python_all() {
+  local root="$1"
+  cd "$root"
+
+  fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" openssl
+  extract_source "openssl-$VENDOR_OPENSSL.tar.gz" "$root"
+
+  fetch_source "$VENDOR_ZLIB_URL" "$VENDOR_ZLIB_DIR.tar.gz" "$VENDOR_ZLIB_PACKAGE"
+  extract_source "$VENDOR_ZLIB_DIR.tar.gz" "$root"
+
+  fetch_source "$VENDOR_SQLITE_URL" "sqlite-autoconf-$VENDOR_SQLITE.tar.gz" sqlite
+  extract_source "sqlite-autoconf-$VENDOR_SQLITE.tar.gz" "$root"
+
+  fetch_source "$VENDOR_BZIP2_URL" "bzip2-$VENDOR_BZIP2.tar.gz" bzip2
+  extract_source "bzip2-$VENDOR_BZIP2.tar.gz" "$root"
+
+  fetch_source "$VENDOR_XZ_URL" "xz-$VENDOR_XZ.tar.gz" xz
+  extract_source "xz-$VENDOR_XZ.tar.gz" "$root"
+
+  fetch_source "$VENDOR_LIBFFI_URL" "libffi-$VENDOR_LIBFFI.tar.gz" libffi
+  extract_source "libffi-$VENDOR_LIBFFI.tar.gz" "$root"
+
+  fetch_source "$VENDOR_READLINE_URL" "readline-$VENDOR_READLINE.tar.gz" readline
+  extract_source "readline-$VENDOR_READLINE.tar.gz" "$root"
+
+  fetch_source "$VENDOR_NCURSES_URL" "ncurses-$VENDOR_NCURSES.tar.gz" ncurses
+  extract_source "ncurses-$VENDOR_NCURSES.tar.gz" "$root"
+
+  PYPLUS_OPENSSL_DIR="$root/openssl-$VENDOR_OPENSSL"
+  PYPLUS_ZLIB_DIR="$root/$VENDOR_ZLIB_DIR"
+  PYPLUS_SQLITE_DIR="$root/sqlite-autoconf-$VENDOR_SQLITE"
+  PYPLUS_BZIP2_DIR="$root/bzip2-$VENDOR_BZIP2"
+  PYPLUS_XZ_DIR="$root/xz-$VENDOR_XZ"
+  PYPLUS_LIBFFI_DIR="$root/libffi-$VENDOR_LIBFFI"
+  PYPLUS_READLINE_DIR="$root/readline-$VENDOR_READLINE"
+  PYPLUS_NCURSES_DIR="$root/ncurses-$VENDOR_NCURSES"
+}
+
+# build_openssl_shared_python <源码目录> <前缀>
+# 共享 OpenSSL 装进 <前缀>/lib；el7 加 no-async（与 ansible-build 一致）。
+build_openssl_shared_python() {
+  local dir="$1" prefix="$2" opts
+  cd "$dir"
+  opts=(--prefix="$prefix" --libdir=lib shared no-tests)
+  if [ "${TARGET_OS}" = "el7" ]; then
+    opts+=(no-async)
+  fi
+  ./config "${opts[@]}"
+  make -j"$(nproc_jobs)"
+  make install_sw
+}
+
+# build_zlib_python <源码目录> <前缀>
+# 共享 libz + zlib.pc 装进 <前缀>；el8+ 用 zlib-ng 兼容层。
+build_zlib_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  if [ "${VENDOR_ZLIB_PACKAGE}" = "zlib-ng" ]; then
+    CFLAGS="-fPIC" ./configure --prefix="$prefix" --zlib-compat
+  else
+    CFLAGS="-fPIC" ./configure --prefix="$prefix"
+  fi
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_sqlite_python <源码目录> <前缀>
+# 静态库装进 <前缀>/lib：CPython 以静态链接进 _sqlite3，避免目标机 libsqlite3 冲突。
+build_sqlite_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CFLAGS="-fPIC -O2" ./configure --prefix="$prefix" --disable-shared --enable-static
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_bzip2_python <源码目录> <前缀>
+# bzip2 无 configure，也没有共享库安装目标：用 Makefile-libbz2_so 产出 libbz2.so，
+# 手动装库与头文件。
+build_bzip2_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  make -j"$(nproc_jobs)" -f Makefile-libbz2_so
+  make -j"$(nproc_jobs)" libbz2.a
+  install -d "$prefix/lib/pkgconfig" "$prefix/include" "$prefix/bin"
+  install -m 755 libbz2.so."$VENDOR_BZIP2" "$prefix/lib/"
+  ln -sf "libbz2.so.$VENDOR_BZIP2" "$prefix/lib/libbz2.so.1.0"
+  ln -sf "libbz2.so.$VENDOR_BZIP2" "$prefix/lib/libbz2.so"
+  install -m 644 bzlib.h "$prefix/include/"
+  # 手写 .pc：上游不提供，缺了它有 .pc 探测的库会走 AC_CHECK_LIB 兜底（也能过），
+  # 但 ctypes 等后置依赖更稳
+  cat > "$prefix/lib/pkgconfig/bzip2.pc" <<PC
+prefix=$prefix
+exec_prefix=\${prefix}
+libdir=\${exec_prefix}/lib
+includedir=\${prefix}/include
+
+Name: bzip2
+Description: bzip2 compression library
+Version: $VENDOR_BZIP2
+Libs: -L\${libdir} -lbz2
+Cflags: -I\${includedir}
+PC
+}
+
+# build_xz_python <源码目录> <前缀>：共享 liblzma + liblzma.pc。
+build_xz_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  ./configure --prefix="$prefix" --disable-static --enable-shared \
+    --disable-nls --disable-doc --disable-lzmadec --disable-lzmainfo --disable-xz \
+    --disable-xzdec --disable-lzma-links --disable-scripts
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_libffi_python <源码目录> <前缀>：共享 libffi + libffi.pc。
+build_libffi_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  ./configure --prefix="$prefix" --disable-static --enable-shared
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_ncurses_python <源码目录> <前缀>
+# CPython 只经 pkg-config 探测 curses（优先 ncursesw），故必须 widec + 生成 .pc。
+build_ncurses_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  ./configure --prefix="$prefix" --with-shared --without-debug --without-ada \
+    --enable-widec --enable-pc-files --with-pkg-config-libdir="$prefix/lib/pkgconfig"
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_readline_python <源码目录> <前缀>
+# 依赖 ncurses 已装进同一前缀；--with-curses 让 readline.pc 带上 curses 链接信息。
+build_readline_python() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CPPFLAGS="-I$prefix/include -I$prefix/include/ncursesw" \
+    LDFLAGS="-L$prefix/lib" \
+    ./configure --prefix="$prefix" --with-curses --enable-shared --disable-static
+  make -j"$(nproc_jobs)" SHLIB_LIBS="-lncursesw"
+  make install
 }

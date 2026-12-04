@@ -545,11 +545,32 @@ vendor:
       # 4.4.18 没有发布附件，只有 tag 快照；无 configure，构建脚本会 autoreconf
       el7: "https://github.com/besser82/libxcrypt/archive/refs/tags/v{version}.tar.gz"
   sqlite:
-    # 仅 python 的 el7 构建使用（系统 SQLite 3.7 低于 Python 3.13 要求的 3.15.2），
+    # python 全档位使用（el7 系统 SQLite 3.7 过低，el8+ 也统一自带以摆脱目标机依赖）；
     # 编译成静态库链接进 _sqlite3。version 是 sqlite.org 文件名里的数字形式
     # （3.54.1 写作 3540100）；下载路径带发布年份，升级时年份与版本一起改。
     version: "3540100"
     url: "https://www.sqlite.org/2026/sqlite-autoconf-{version}.tar.gz"
+  # 以下 5 个仅供 python 全档位自带（共享库装进 <前缀>/lib + rpath），
+  # 目标机除 glibc 外无需预装对应 runtime 库。
+  bzip2:
+    version: "1.0.8"
+    url: "https://sourceware.org/pub/bzip2/bzip2-{version}.tar.gz"
+  xz:
+    # 源码目录名是 xz-{version}，产物库为 liblzma
+    version: "5.8.1"
+    url: "https://github.com/tukaani-project/xz/releases/download/v{version}/xz-{version}.tar.gz"
+  libffi:
+    # libffi 不托管在 GNU FTP（ftp.gnu.org/gnu/libffi 是 404），正式版只发 GitHub release
+    version: "3.5.2"
+    url: "https://github.com/libffi/libffi/releases/download/v{version}/libffi-{version}.tar.gz"
+  readline:
+    version: "8.3"
+    url: "https://ftp.gnu.org/gnu/readline/readline-{version}.tar.gz"
+  ncurses:
+    # 构建时开 --enable-widec + --enable-pc-files：CPython 只经 pkg-config 探测 curses，
+    # 且优先 ncursesw
+    version: "6.6"
+    url: "https://ftp.gnu.org/gnu/ncurses/ncurses-{version}.tar.gz"
 
 packages:
   nginx:

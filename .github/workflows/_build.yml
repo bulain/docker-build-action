@@ -112,6 +112,16 @@ jobs:
           VENDOR_LIBCRYPT_URL=${{ matrix.vendor_libxcrypt_url }}
           VENDOR_SQLITE=${{ matrix.vendor_sqlite }}
           VENDOR_SQLITE_URL=${{ matrix.vendor_sqlite_url }}
+          VENDOR_BZIP2=${{ matrix.vendor_bzip2 }}
+          VENDOR_BZIP2_URL=${{ matrix.vendor_bzip2_url }}
+          VENDOR_XZ=${{ matrix.vendor_xz }}
+          VENDOR_XZ_URL=${{ matrix.vendor_xz_url }}
+          VENDOR_LIBFFI=${{ matrix.vendor_libffi }}
+          VENDOR_LIBFFI_URL=${{ matrix.vendor_libffi_url }}
+          VENDOR_READLINE=${{ matrix.vendor_readline }}
+          VENDOR_READLINE_URL=${{ matrix.vendor_readline_url }}
+          VENDOR_NCURSES=${{ matrix.vendor_ncurses }}
+          VENDOR_NCURSES_URL=${{ matrix.vendor_ncurses_url }}
           EL7_VAULT_BASE=${{ matrix.el7_vault_base }}
           OSS_PREFIX=${{ matrix.oss_prefix }}
           EOF

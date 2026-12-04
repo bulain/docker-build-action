@@ -81,6 +81,18 @@ def test_arches_by_os_narrows_architectures(tmp_path, base_config):
     assert {e["target_arch"] for e in el9} == {"amd64", "arm64"}
 
 
+def test_python_matrix_carries_python_dep_vendor_fields(tmp_path, base_config):
+    result = run_matrix(tmp_path, base_config, "python")
+    include = result["matrix"]["include"]
+    assert {e["target_os"] for e in include} == {"el7", "el8", "el9", "el10"}
+    for entry in include:
+        assert entry["vendor_sqlite"] == "3540100"
+        for name in ("bzip2", "xz", "libffi", "readline", "ncurses"):
+            version = entry[f"vendor_{name}"]
+            assert version
+            assert version in entry[f"vendor_{name}_url"]
+
+
 def test_entry_has_no_hash_fields_and_expands_go_url(tmp_path, base_config):
     result = run_matrix(tmp_path, base_config, "orchestrator")
     include = result["matrix"]["include"]

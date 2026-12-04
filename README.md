@@ -36,7 +36,7 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 
 当前状态：9 个包（nginx / openresty / valkey / redis / postgresql / haproxy / orchestrator / erlang / python）
 全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。python 当前版本 `3.13.18`，
-覆盖 el7–el10；el8+ 链接系统动态库，el7 走专用脚本（见「已知限制」）。
+覆盖 el7–el10；全档位自带 runtime 依赖（见「已知限制」）。
 
 erlang 当前版本 `27.3.4.19`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。el7 的 OpenSSL 1.0.2 缺少 OTP crypto 需要的 1.1+ API，构建时会自编译 `vendor.openssl`（1.1.1w）共享库并装到 `/data/erlang` 下。
 
@@ -142,14 +142,13 @@ scripts/common.sh              源配置、下载校验、静态植入校验、�
 scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
 scripts/lib/el7.sh             el7 的 SCLo devtoolset 工具链引导（python / redis / valkey / haproxy 共用）
 scripts/lib/oss.sh             OSS region 推导、凭据初始化、侧车读取与低速下载
-scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 共用的 vendor 下载与静态编译
+scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 的静态 vendor，以及 python 自带依赖的共享构建
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
 scripts/openresty.sh           OpenResty 构建（同样静态植入）
 scripts/valkey.sh              valkey 构建
 scripts/redis.sh               redis 构建
 scripts/erlang.sh              Erlang/OTP 构建
-scripts/python.sh              CPython 构建（PGO；el7 转 python-el7.sh）
-scripts/python-el7.sh          CPython el7 专用构建（devtoolset-10 + 自带 OpenSSL/SQLite）
+scripts/python.sh              CPython 构建（PGO；全档位自带依赖，el7 用 devtoolset-10）
 scripts/postgresql.sh          PostgreSQL 构建（含 contrib）
 scripts/haproxy.sh             HAProxy 构建（同样静态植入四库）
 scripts/orchestrator.sh        Orchestrator 构建（Go + cgo/vendored sqlite）
@@ -237,14 +236,14 @@ python3 -m venv .venv
   （自带 jemalloc 在 el7 构建失败）。
 - PostgreSQL 链接系统动态库（openssl / readline / zlib / libicu / systemd），不做静态植入；
   目标机需已安装对应 runtime 库。el7 的 gcc 4.8.5 可以编译 17.x。
-- Python 3.13 在 el8–el10 链接系统动态库（openssl / sqlite / readline / ncurses / libffi /
-  libuuid / bz2 / lzma / zlib），目标机需已安装对应 runtime 库；pip 由源码自带 wheel 安装，
-  不联网。构建启用 PGO（`--enable-optimizations`，耗时约 2–3 倍）。
-- Python 的 el7 档位：系统 gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7 低于 3.13 要求的 C11 编译器 /
-  OpenSSL 1.1.1 / SQLite 3.15.2，由 `scripts/python-el7.sh` 用 SCLo devtoolset-10（gcc 10.2）编译，
-  并自带共享 OpenSSL 1.1.1w（rpath 指回 `/data/python/ssl/lib`）与静态 SQLite 3.54.1
-  （链接进 `_sqlite3`）；el7 目标机不需要升级系统的 OpenSSL / SQLite。
-  devtoolset 来自 centos-sclo-rh 仓库（同一 vault base，签名走 SCLo SIG key）。
+- Python 3.13 全档位自带 runtime 依赖：openssl / zlib / bzip2 / xz(liblzma) / libffi /
+  readline / ncurses 编译成共享库装进 `/data/python/lib`（rpath 指回），SQLite 3.54.1 编译成
+  静态库链接进 `_sqlite3`；目标机除 glibc 系列（libc/libm/libpthread/libdl）外无需预装对应库。
+  `_uuid` 仍链接系统 libuuid。pip 由源码自带 wheel 安装，不联网。构建启用 PGO
+  （`--enable-optimizations`，耗时约 2–3 倍）。
+- Python 的 el7 档位：系统 gcc 4.8.5（C11 不完整）切到 SCLo devtoolset-10（gcc 10.2）编译，
+  OpenSSL 用 `vendor.openssl` 的 1.1.1w（1.1.1 已 EOL，但 el7 档位维持不升）；devtoolset 来自
+  centos-sclo-rh 仓库（同一 vault base，签名走 SCLo SIG key）。
 - HAProxy 在 el8 及以上启用 QUIC（`USE_QUIC_OPENSSL_COMPAT`）；el7 的 OpenSSL 1.1.1w 不满足，关闭。
   el7 还需显式 `USE_KTLS=`：`TARGET=linux-glibc` 默认开 KTLS，而 3.10 内核头文件没有 `linux/tls.h`。
 - HAProxy 的 el7 档位（含 arm64）用 SCLo devtoolset-10 编译：系统 gcc 4.8.5 在 aarch64 上
