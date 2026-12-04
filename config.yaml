@@ -550,8 +550,9 @@ vendor:
     # （3.54.1 写作 3540100）；下载路径带发布年份，升级时年份与版本一起改。
     version: "3540100"
     url: "https://www.sqlite.org/2026/sqlite-autoconf-{version}.tar.gz"
-  # 以下 5 个仅供 python 全档位自带（共享库装进 <前缀>/lib + rpath），
-  # 目标机除 glibc 外无需预装对应 runtime 库。
+  # 以下 5 个仅供 python 全档位自带，目标机除 glibc 外无需预装对应 runtime 库。
+  # bzip2 / xz / readline 的共享库装进 <前缀>/lib + rpath；libffi 编译成静态库
+  # 链接进 _ctypes（soname 随发行版变，动态链接在目标机上会加载失败）。
   bzip2:
     version: "1.0.8"
     url: "https://sourceware.org/pub/bzip2/bzip2-{version}.tar.gz"
@@ -732,8 +733,8 @@ packages:
     enabled: true
     version: "3.13.18"
     # el7 的系统组件（gcc 4.8.5 / OpenSSL 1.0.2 / SQLite 3.7）不满足 3.13 的最低
-    # 要求（C11 编译器 / OpenSSL 1.1.1 / SQLite 3.15.2），该档位走 scripts/python-el7.sh：
-    # SCLo devtoolset-10 + 自编译共享 OpenSSL + 静态 SQLite；el8+ 仍链接系统动态库
+    # 要求（C11 编译器 / OpenSSL 1.1.1 / SQLite 3.15.2），该档位在 scripts/python.sh 里
+    # 切 SCLo devtoolset-10；全档位统一自带运行时依赖，不链接系统库
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/python"

@@ -142,7 +142,7 @@ scripts/common.sh              源配置、下载校验、静态植入校验、�
 scripts/lib/archive.sh         归档完整性检查（gz / xz / zip）与下载残片判定
 scripts/lib/el7.sh             el7 的 SCLo devtoolset 工具链引导（python / redis / valkey / haproxy 共用）
 scripts/lib/oss.sh             OSS region 推导、凭据初始化、侧车读取与低速下载
-scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 的静态 vendor，以及 python 自带依赖的共享构建
+scripts/lib/vendor.sh          nginx / OpenResty / HAProxy 的静态 vendor，以及 python 自带依赖的构建（共享 + 静态）
 scripts/nginx.sh               nginx 构建（自带 openssl/pcre2/zlib/libxcrypt）
 scripts/openresty.sh           OpenResty 构建（同样静态植入）
 scripts/valkey.sh              valkey 构建
@@ -236,9 +236,11 @@ python3 -m venv .venv
   （自带 jemalloc 在 el7 构建失败）。
 - PostgreSQL 链接系统动态库（openssl / readline / zlib / libicu / systemd），不做静态植入；
   目标机需已安装对应 runtime 库。el7 的 gcc 4.8.5 可以编译 17.x。
-- Python 3.13 全档位自带 runtime 依赖：openssl / zlib / bzip2 / xz(liblzma) / libffi /
-  readline / ncurses 编译成共享库装进 `/data/python/lib`（rpath 指回），SQLite 3.54.1 编译成
-  静态库链接进 `_sqlite3`；目标机除 glibc 系列（libc/libm/libpthread/libdl）外无需预装对应库。
+- Python 3.13 全档位自带 runtime 依赖：openssl / zlib / bzip2 / xz(liblzma) / readline /
+  ncurses 编译成共享库装进 `/data/python/lib`（rpath 指回），SQLite 3.54.1 与 libffi 3.5.2 编译成
+  静态库分别链接进 `_sqlite3` 与 `_ctypes`；目标机除 glibc 系列（libc/libm/libpthread/libdl）外无需预装对应库。
+  libffi 静态链入是因为它的 soname 随发行版变（libffi.so.6 / .so.7 / .so.8），动态链接的包
+  在 soname 不同的目标机上 ctypes 会加载失败（如 BCLinux-21 只有 libffi.so.7）。
   `_uuid` 仍链接系统 libuuid。pip 由源码自带 wheel 安装，不联网。构建启用 PGO
   （`--enable-optimizations`，耗时约 2–3 倍）。
 - Python 的 el7 档位：系统 gcc 4.8.5（C11 不完整）切到 SCLo devtoolset-10（gcc 10.2）编译，

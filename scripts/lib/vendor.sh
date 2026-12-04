@@ -183,10 +183,11 @@ vendor_fetch_python_all() {
 
 # build_openssl_shared_python <源码目录> <前缀>
 # 共享 OpenSSL 装进 <前缀>/lib；el7 加 no-async（与 ansible-build 一致）。
+# -Wl,-rpath：libssl 依赖 libcrypto，RUNPATH 不向下传递，libssl 自己要带。
 build_openssl_shared_python() {
   local dir="$1" prefix="$2" opts
   cd "$dir"
-  opts=(--prefix="$prefix" --libdir=lib shared no-tests)
+  opts=(--prefix="$prefix" --libdir=lib shared no-tests "-Wl,-rpath,$prefix/lib")
   if [ "${TARGET_OS}" = "el7" ]; then
     opts+=(no-async)
   fi
@@ -259,24 +260,26 @@ build_xz_python() {
   make install
 }
 
-# build_libffi_python <源码目录> <前缀>：共享 libffi + libffi.pc。
+# build_libffi_python <源码目录> <前缀>：静态库装进 <前缀>/lib，CPython 以静态链接进 _ctypes。
+# libffi 的 soname 随发行版变（libffi.so.6 / .so.7 / .so.8），动态链接在 soname 不同的
+# 目标机上会让 ctypes 加载失败。-fPIC 必需：_ctypes 是共享模块，链入的静态库要带 PIC。
 build_libffi_python() {
   local dir="$1" prefix="$2"
   cd "$dir"
-  ./configure --prefix="$prefix" --disable-static --enable-shared
+  CFLAGS="-fPIC -O2" ./configure --prefix="$prefix" --disable-shared --enable-static
   make -j"$(nproc_jobs)"
   make install
 }
 
 # build_ncurses_python <源码目录> <前缀>
 # CPython 只经 pkg-config 探测 curses（优先 ncursesw），故必须 widec + 生成 .pc。
-# --with-termlib：termcap 函数拆进独立 libtinfo + tinfo.pc。否则 readline 探测到
-# 系统 libtinfo 时 readline.pc 的 Requires.private=tinfo 在前缀里找不到，CPython
-# 会判 _readline 缺失。
+# --enable-rpath：libpanelw 依赖 libncursesw，自带库之间的依赖也要 RUNPATH 才不落到系统库
+# （RUNPATH 不向下传递）。不加 --with-termlib：拆出 libtinfow 后 readline 探测 -lncursesw
+# 找不到 tgetent，会退回内置 termcap 并让 readline.pc 依赖不存在的 ncurses。
 build_ncurses_python() {
   local dir="$1" prefix="$2"
   cd "$dir"
-  ./configure --prefix="$prefix" --with-shared --with-termlib --without-debug --without-ada \
+  ./configure --prefix="$prefix" --with-shared --enable-rpath --without-debug --without-ada \
     --enable-widec --enable-pc-files --with-pkg-config-libdir="$prefix/lib/pkgconfig"
   make -j"$(nproc_jobs)"
   make install
@@ -284,11 +287,12 @@ build_ncurses_python() {
 
 # build_readline_python <源码目录> <前缀>
 # 依赖 ncurses 已装进同一前缀；--with-curses 让 readline.pc 带上 curses 链接信息。
+# LDFLAGS 带 rpath：libreadline 依赖 libncursesw。
 build_readline_python() {
   local dir="$1" prefix="$2"
   cd "$dir"
   CPPFLAGS="-I$prefix/include -I$prefix/include/ncursesw" \
-    LDFLAGS="-L$prefix/lib" \
+    LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib" \
     ./configure --prefix="$prefix" --with-curses --enable-shared --disable-static
   make -j"$(nproc_jobs)" SHLIB_LIBS="-lncursesw"
   make install
