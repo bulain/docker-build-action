@@ -270,10 +270,13 @@ build_libffi_python() {
 
 # build_ncurses_python <源码目录> <前缀>
 # CPython 只经 pkg-config 探测 curses（优先 ncursesw），故必须 widec + 生成 .pc。
+# --with-termlib：termcap 函数拆进独立 libtinfo + tinfo.pc。否则 readline 探测到
+# 系统 libtinfo 时 readline.pc 的 Requires.private=tinfo 在前缀里找不到，CPython
+# 会判 _readline 缺失。
 build_ncurses_python() {
   local dir="$1" prefix="$2"
   cd "$dir"
-  ./configure --prefix="$prefix" --with-shared --without-debug --without-ada \
+  ./configure --prefix="$prefix" --with-shared --with-termlib --without-debug --without-ada \
     --enable-widec --enable-pc-files --with-pkg-config-libdir="$prefix/lib/pkgconfig"
   make -j"$(nproc_jobs)"
   make install
