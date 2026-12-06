@@ -113,16 +113,16 @@ PY
 # 要求库是 libxcrypt（有 crypt_gensalt）且命中的是前缀内那份（系统 glibc 2.17
 # 的同名库没有这些符号）。maps 里的路径能同时证明加载来源。
 if [ "${TARGET_OS}" = "el7" ]; then
-  PKG_PREFIX="$PKG_PREFIX" "$PKG_PREFIX/bin/python3" - <<'PY'
+  "$PKG_PREFIX/bin/python3" - "$PKG_PREFIX" <<'PY'
 import ctypes
-import os
 import sys
 
+prefix = sys.argv[1]
 lib = ctypes.CDLL("libcrypt.so.1")
 if not hasattr(lib, "crypt_gensalt_rn"):
     sys.exit("libcrypt.so.1 不是 libxcrypt（缺少 crypt_gensalt_rn），目标机 bcrypt 不可用")
 loaded = {line.split()[-1] for line in open("/proc/self/maps") if "libcrypt" in line}
-want = os.path.join(os.environ["PKG_PREFIX"], "lib") + os.sep
+want = prefix + "/lib/"
 if not any(path.startswith(want) for path in loaded):
     sys.exit(f"libcrypt.so.1 未从前缀加载（实际：{' '.join(sorted(loaded))}）")
 print("libcrypt:", " ".join(sorted(loaded)))
