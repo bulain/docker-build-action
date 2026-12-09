@@ -52,19 +52,23 @@ def test_version_single_component_free_override():
     assert all("/Percona-Server-9.7/Percona-Server-9.7.5-1/" in r[3] for r in rows)
 
 
-def test_version_rejects_unconfigured_line():
+def test_version_unknown_line_falls_back_to_base():
+    # 2.4.29 不属于 8.0/8.4/9.7 任何已配置主线：回退到基础组件 percona-xtrabackup
     proc = run(
         "--component",
         "percona-xtrabackup",
         "--component",
         "percona-xtrabackup-8.0",
         "--version",
-        "7.0.1-1",
+        "2.4.29",
         "--tsv",
     )
-    assert proc.returncode != 0
-    assert "主线" in proc.stderr
-    assert "7.0.1-1" in proc.stderr
+    assert proc.returncode == 0, proc.stderr
+    rows = tsv_rows(proc)
+    assert all(r[0] == "percona-xtrabackup" and r[1] == "2.4.29" for r in rows)
+    # xtrabackup 默认 2.28/2.34 + extra 2.39
+    assert [r[2] for r in rows] == ["2.28", "2.34", "2.39"]
+    assert "基础组件" in proc.stderr
 
 
 def test_version_rejects_malformed_input():

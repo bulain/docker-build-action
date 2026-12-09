@@ -9,7 +9,8 @@
 #   scripts/upstream-percona.sh --component percona-xtrabackup
 #   scripts/upstream-percona.sh --component percona-xtrabackup --component percona-xtrabackup-8.0
 #   scripts/upstream-percona.sh --version 9.7.2-2  # 需同时给 --component；
-#                                                  # 多候选取同 major.minor 的主线
+#                                                  # 多候选取同 major.minor 主线，
+#                                                  # 未命中主线回退基础组件（不跟踪）
 #   scripts/upstream-percona.sh --dry-run          # 只列出将要处理的文件
 #   FORCE=true scripts/upstream-percona.sh         # 覆盖 OSS 上已存在的文件
 #
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
     --version) version="${2:?--version 需要值}"; shift 2 ;;
     --config) config_file="${2:?--config 需要值}"; shift 2 ;;
     --dry-run) dry_run="true"; shift ;;
-    -h | --help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知参数: $1" ;;
   esac
 done

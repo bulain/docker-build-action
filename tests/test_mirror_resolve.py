@@ -87,8 +87,8 @@ def test_version_override_narrows_to_maintenance_line():
     assert "rabbitmq-server-3.13\t4.2.10" not in proc.stdout
 
 
-def test_version_override_rejects_unconfigured_line():
-    # 多候选才做主线收窄：同样三条主线里找不到 9.9 这条线
+def test_version_override_unknown_line_falls_back_to_base():
+    # 4.1.8 不属于已配置的 4.4/4.2/3.13 主线：回退到基础组件 rabbitmq-server 临时镜像
     proc = _run_resolver(
         "--section",
         "middleware",
@@ -99,12 +99,38 @@ def test_version_override_rejects_unconfigured_line():
         "--component",
         "rabbitmq-server-3.13",
         "--version",
-        "9.9.9",
+        "4.1.8",
+        "--dry-run",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.startswith(
+        "rabbitmq-server\t4.1.8\t-\trabbitmq-server-generic-unix-4.1.8.tar.xz"
+    )
+    assert "rabbitmq-server-4.2" not in proc.stdout
+    assert "rabbitmq-server-3.13" not in proc.stdout
+    assert "基础组件" in proc.stderr
+
+
+def test_version_override_unknown_line_without_base_rejected():
+    # temurin 家族没有基础组件（四个名字互不为前缀），未命中主线只能报错
+    proc = _run_resolver(
+        "--section",
+        "jdk",
+        "--component",
+        "temurin8",
+        "--component",
+        "temurin17",
+        "--component",
+        "temurin21",
+        "--component",
+        "temurin25",
+        "--version",
+        "19.0.0",
         "--dry-run",
     )
     assert proc.returncode != 0
-    assert "维护线" in proc.stderr
-    assert "9.9.9" in proc.stderr
+    assert "基础组件" in proc.stderr
+    assert "19.0.0" in proc.stderr
 
 
 def test_version_override_single_candidate_crosses_minor():

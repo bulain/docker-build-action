@@ -2,7 +2,8 @@ name: mirror nacos-server
 
 # 镜像 Nacos Server（alibaba/nacos）上游 tar.gz，按官方 .md5 校验。不编译，见 docs/adr/0005。
 # 仅 workflow_dispatch 手动触发。version 留空镜像 config.yaml 的三条维护主线
-# （3.3 / 3.2 / 2.5），填版本号则按 major.minor 收窄、只镜像命中的那条主线。
+# （3.3 / 3.2 / 2.5）；填版本号时与某条主线同 major.minor 则走该线，未配置的
+# 主线回退到基础组件 nacos-server 临时镜像（不进 config 台账）。
 
 on:
   workflow_dispatch:

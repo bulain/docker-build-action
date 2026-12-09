@@ -51,7 +51,8 @@ Percona 官网下载慢，`scripts/upstream-percona.sh` 把 Percona Server / Xtr
   8.0.35 的 tarball 只发到构建号 -31），percona-toolkit 3.7.0；均 x86_64 minimal。
 - 触发：仅手动 `workflow_dispatch`；单组件入口（percona-server / percona-xtrabackup / percona-toolkit）
   可指定 `version` / `force`。XtraBackup 一个入口覆盖 9.7/8.4 与 8.0 两条主线：`version` 填完整串
-  （如 `8.0.36-30`）时按 major.minor 收窄到命中的主线，留空同步两条主线的全部配置版本。
+  （如 `8.0.36-30`）时按 major.minor 收窄到命中的主线，留空同步两条主线的全部配置版本；
+  不属于任何配置主线的版本回退到基础组件 `percona-xtrabackup` 临时镜像（不跟踪）。
   全量入口 `upstream-percona.yml` 只支持 `force`。
 - OSS 路径：`oss://{bucket}/linux/{原始文件名}` + 同名 `.sha256`。
 - 校验：Percona 不提供校验文件，`.sha256` 由脚本首次下载后自算（非官方值），重跑时与远端比对、不一致则告警。
@@ -68,7 +69,7 @@ Alertmanager、alertmanager-webhook-adapter、Alloy、Grafana、VictoriaMetrics 
 opentelemetry-javaagent、aliyun-ossutil、apache-maven 同样只从 GitHub / 官方 CDN 分发。这些组件走第二条镜像通道：
 下载上游发布件 → 按官方校验文件验证 → 原样上传 OSS（保持上游文件名与压缩类型，不解压、不剥离、不改名）。
 
-- 配置：`config.yaml` 的 `monitoring` 段，每个组件在 `components` 下一条；入口脚本为 `scripts/<name>.sh`。
+- 配置：`config.yaml` 的 `monitoring` 段，每个组件在 `components` 下一条；脚本入口为 `scripts/monitoring.sh <name>`。
 - 两种取件方式：GitHub release 组件给 `repo`/`tag`，resolver 查资产表；`catalog: "direct"` 组件给固定 URL
   模板 `urls`（aliyun-ossutil / apache-maven / opentelemetry-javaagent / alloy），不查任何 API，`assets` 与 `urls`
   允许不同名，`source_assets` 可声明上游原名供下载与校验匹配。otel 与 alloy 上游资产不带版本号，
@@ -83,7 +84,7 @@ opentelemetry-javaagent、aliyun-ossutil、apache-maven 同样只从 GitHub / �
 - 完整性兜底：没有官方哈希可用的组件，上传前按扩展名做归档完整性自检（`gzip -t` / `xz -t` / `unzip -t`），
   拦截 HTTP 200 的 HTML 错误页；断点续传前先按文件头魔数丢弃错格式残片。中间件与 JDK 通道共用同一实现
   （`scripts/lib/archive.sh`）。
-- 本地验证：`scripts/<name>.sh --local <dir>` 从目录读取上游资产，结果写到 `out/monitoring/packages/`，不联网、不上传。
+- 本地验证：`scripts/monitoring.sh <name> --local <dir>` 从目录读取上游资产，结果写到 `out/monitoring/packages/`，不联网、不上传。
 
 决策与取舍见 `docs/adr/0004-monitoring-upstream-mirror.md`。
 
@@ -94,7 +95,7 @@ SILO / mcli（pgsty 的 MinIO 发行线）、RustFS 服务端 / RustFS CLI、Rab
 （按 config.yaml 的段区分）：下载上游发布件 → 按官方哈希校验 → 上传 OSS。
 GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例外，产物统一为自制/官方 minimal 包。
 
-- 配置：`config.yaml` 的 `middleware` 段，每个组件在 `components` 下一条；入口脚本为 `scripts/<name>.sh`。
+- 配置：`config.yaml` 的 `middleware` 段，每个组件在 `components` 下一条；脚本入口为 `scripts/middleware.sh <name>`。
 - 当前镜像：silo / mcli `20261112000000.0.0`，rustfs `1.0.7`（gnu zip），rustfs-cli `0.1.37`（gnu tar.gz），
   rabbitmq-server 三条维护主线 `4.4.1` / `4.2.9`（组件 rabbitmq-server-4.2）/ `3.13.7`（组件 rabbitmq-server-3.13，
   均 generic-unix 单包，一组件一版本），nacos 三条维护主线 `3.3.0` / `3.2.4`（nacos-server-3.2）/
@@ -112,11 +113,13 @@ GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例�
   只有 GPG 签名、无哈希文件，告警后自算 sha256。自制 minimal 产物统一只附自算 sha256 侧车。
 - 触发：全部仅手动 `workflow_dispatch`；单组件 workflow 只跑该组件，`middleware.yml` 全量重跑，均可勾选 `force`。
   多主线软件各只有一个入口：rabbitmq-server（4.4/4.2/3.13）与 nacos-server（3.3/3.2/2.5）的 `version`
-  输入填版本号（如 `4.2.10` / `3.2.5`）按 major.minor 收窄到命中的主线，留空则全部主线都跑；其余单组件
-  入口（rustfs / rustfs-cli / rocketmq / nexus）可直接填 `version` 覆盖。MySQL（显式 files 清单）、
+  输入填版本号（如 `4.2.10` / `3.2.5`）按 major.minor 收窄到命中的主线，留空则全部主线都跑；
+  不属于任何已配置主线的版本（如 rabbitmq `4.1.8`）回退到基础组件（`rabbitmq-server` / `nacos-server`）
+  临时镜像——不进 config 台账、全量重跑不会带上它，长期使用请新增组件。其余单组件入口
+  （rustfs / rustfs-cli / rocketmq / nexus）可直接填 `version` 覆盖。MySQL（显式 files 清单）、
   silo / mcli（固定 RELEASE tag）无法从版本推导，不提供版本覆盖。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`，与其他通道同层。
-- 本地验证：`scripts/<name>.sh --local <dir>` 从目录读取上游资产与同名官方校验文件，
+- 本地验证：`scripts/middleware.sh <name> --local <dir>` 从目录读取上游资产与同名官方校验文件，
   结果写到 `out/middleware/packages/`，不联网、不上传。
 
 决策与取舍见 `docs/adr/0005-middleware-upstream-mirror.md`。
@@ -138,7 +141,7 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
   按 major.minor 收窄），可勾选 `force`；temurin8 的 release 标识无法从版本推导，升级 8 仍须改
   config.yaml 的 `version` 与 `release_name`。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`。
-- 本地验证：`scripts/temurin21.sh --local /home/bulain/ansible-deploy/files/linux`，
+- 本地验证：`scripts/jdk.sh temurin21 --local /home/bulain/ansible-deploy/files/linux`，
   不联网，结果写到 `out/jdk/packages/`。
 
 决策与取舍见 `docs/adr/0006-jdk-upstream-mirror.md`。
@@ -165,21 +168,12 @@ scripts/upstream-percona.sh    Percona 原件镜像同步（下载 -> 校验 -> 
 scripts/upstream_resolve.py    upstream 段 -> 待镜像文件清单
 scripts/mirror.sh              上游发布件镜像通用驱动（下载 -> 校验 -> 上传，--section 选段）
 scripts/mirror_resolve.py      monitoring/middleware/jdk 段 -> 待镜像清单（含上游资产查询）
-scripts/monitoring.sh          监控段 shim 入口（-> mirror.sh --section monitoring）
-scripts/middleware.sh          中间件段 shim 入口（-> mirror.sh --section middleware）
-scripts/jdk.sh                 JDK 段 shim 入口（-> mirror.sh --section jdk）
-scripts/temurin21.sh           Temurin 21 组件入口（另 temurin8.sh / temurin17.sh / temurin25.sh）
-scripts/alertmanager.sh        监控组件入口（另有 alertmanager-webhook-adapter / alloy /
-                               grafana / victoria-logs / victoria-metrics / vmutils /
-                               vlutils / victoriametrics-logs-datasource /
-                               victoriametrics-metrics-datasource / sql-exporter /
-                               nginx-prometheus-exporter / dameng-exporter /
-                               jmx-prometheus-standalone / opentelemetry-javaagent /
-                               aliyun-ossutil / apache-maven）
-scripts/silo.sh                中间件组件入口（另有 mcli / rustfs / rustfs-cli /
-                               rabbitmq-server / rabbitmq-server-4.2 / rabbitmq-server-3.13 /
-                               nacos-server / nacos-server-3.2 / nacos-server-2.5 /
-                               rocketmq / mysql / nexus）
+scripts/monitoring.sh          监控段 shim 入口（-> mirror.sh --section monitoring；
+                               组件名作参数）
+scripts/middleware.sh          中间件段 shim 入口（-> mirror.sh --section middleware；
+                               组件名作参数）
+scripts/jdk.sh                 JDK 段 shim 入口（-> mirror.sh --section jdk；
+                               temurin8/17/21/25 作参数）
 scripts/transforms/            下载后转换脚本（make_mysql_minimal.sh：full -> minimal + strip）
 scripts/gen_matrix.py          config.yaml -> Actions matrix
 .github/workflows/_build.yml   可复用工作流（矩阵 -> 容器编译 -> OSS）

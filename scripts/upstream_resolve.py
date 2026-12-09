@@ -5,8 +5,8 @@
 tier 为空字符串表示该组件不分 glibc 档。
 
 --component 可重复；--version 覆盖版本：单候选直接覆盖，多候选（如
-percona-xtrabackup 与 percona-xtrabackup-8.0）按 major.minor 收窄且须恰好
-命中一个组件。
+percona-xtrabackup 与 percona-xtrabackup-8.0）按 major.minor 收窄，未命中
+任何已配置主线时回退到基础组件临时镜像（不跟踪）。
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def main() -> int:
     parser.add_argument(
         "--version",
         default="",
-        help="覆盖版本：单候选直接覆盖；多候选取同 major.minor 主线（须恰好命中一个）",
+        help="覆盖版本：单候选直接覆盖；多候选取同 major.minor 主线，未命中主线回退基础组件",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="输出人类可读清单而非 JSON"
@@ -80,7 +80,8 @@ def main() -> int:
         names = list(components)
 
     # --version 覆盖：单候选直接覆盖（跨 minor 升级也算同一组件）；多候选视为
-    # 多主线软件，按 major.minor 收窄且须恰好命中一个，避免把版本套到别的主线
+    # 多主线软件，按 major.minor 收窄；版本不属于任何已配置主线时回退到基础组件
+    # 临时镜像（不进 config 台账，长期跟踪仍需新增组件）
     if args.version:
         try:
             target_line = major_minor(args.version)
@@ -89,20 +90,41 @@ def main() -> int:
                 f"--version {args.version!r} 需要形如 8.4.13 或 9.7.2-2 的版本号"
             ) from None
         if len(names) > 1:
+            def configured_lines() -> str:
+                return ", ".join(
+                    f"{n}={','.join(str(v) for v in components[n]['versions'])}"
+                    for n in names
+                )
+
             matched = [
                 n
                 for n in names
                 if target_line
                 in {major_minor(str(v)) for v in components[n]["versions"]}
             ]
-            if len(matched) != 1:
-                lines = ", ".join(
-                    f"{n}={','.join(str(v) for v in components[n]['versions'])}"
+            if not matched:
+                base = [
+                    n
                     for n in names
+                    if all(o == n or o.startswith(n + "-") for o in names)
+                ]
+                if len(base) != 1:
+                    raise SystemExit(
+                        f"--version {args.version} 不属于任何已配置主线，"
+                        f"候选里也没有唯一的基础组件可回退"
+                        f"（候选: {configured_lines()}）；"
+                        "新增维护线请先在 config.yaml 添加组件"
+                    )
+                print(
+                    f"提示: {args.version} 不属于任何已配置主线，按基础组件 {base[0]} "
+                    "临时镜像（不进 config 台账；长期使用请新增组件）",
+                    file=sys.stderr,
                 )
+                matched = base
+            elif len(matched) > 1:
                 raise SystemExit(
-                    f"--version {args.version} 需要恰好命中一条已配置的主线"
-                    f"（候选: {lines}）；新增主线请先在 config.yaml 添加组件"
+                    f"--version {args.version} 命中多条主线"
+                    f"（候选: {configured_lines()}），无法确定目标组件"
                 )
             names = matched
 

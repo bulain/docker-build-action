@@ -12,7 +12,7 @@ on:
         type: string
         default: ""
       version:
-        description: "覆盖版本（完整串，如 8.0.36-30；需同时指定 components，多候选取同 major.minor 主线）"
+        description: "覆盖版本（完整串，如 8.0.36-30；需同时指定 components，多候选取同 major.minor 主线，未命中回退基础组件）"
         required: false
         type: string
         default: ""

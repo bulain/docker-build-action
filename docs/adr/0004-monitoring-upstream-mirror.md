@@ -14,7 +14,7 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 ## 决定
 
 - **分架构，不分档位**。这些产物是 Go 编译的静态二进制（grafana 是前端 + 少量 C 库，官方 tar.gz 同样跨发行版可用），一套 Linux 文件覆盖 el7–el10 与 Ubuntu。`monitoring.architectures` 默认 `[amd64, arm64]`；Grafana 数据源插件只有一份 zip，用 `single: true` 标注。
-- **一组件一脚本一 workflow**。与 `packages` 的约定一致，`scripts/<name>.sh` 是入口；共用逻辑在 `scripts/mirror.sh`，配置解析在 `scripts/mirror_resolve.py`，后者顺带查上游资产列表，每个 repo+tag 只查一次；请求带 `GITHUB_TOKEN`，否则匿名配额（60 次/小时）不够用。
+- **一组件一 workflow**。脚本入口为 `scripts/monitoring.sh <name>`（原每组件薄 shim 已删除，见 2026-12 更新）；共用逻辑在 `scripts/mirror.sh`，配置解析在 `scripts/mirror_resolve.py`，后者顺带查上游资产列表，每个 repo+tag 只查一次；请求带 `GITHUB_TOKEN`，否则匿名配额（60 次/小时）不够用。
 - **官方校验必过**。每个组件声明 `checksums.url`，下载原件后按上游记录的 sha256 校验，不过就失败；`--skip-checksums` 只用于上游临时缺校验文件的排查。Grafana 走 grafana.com 的版本 API：同一份 API 响应同时给出包地址与 sha256，下载后按它校验。上游发布件若被重新打包，校验会失败，此时需要人工确认后升级版本。
 - **原样搬运，不解压不改名**。OSS 上的 key 默认就是上游资产名（`vmutils-linux-amd64-v1.156.0.tar.gz`、`victoriametrics-logs-datasource-v0.34.0.zip`，adapter 的资产本来没有扩展名就保持没有）。与参考目录 `ansible-deploy/files/linux` 的组织方式一致，目标机按需自行选择解压方式；zip 不必再转 tar.gz，也不需要 binutils。例外见下文 2026-11 更新：opentelemetry-javaagent 与 alloy 的上游资产名不带版本号，落 OSS 时补上（alloy 按 grafana 风格 `alloy-<version>.linux-<arch>.zip`），用 `source_assets` 保留上游原名供下载与校验匹配。
 - **扁平放在 `linux/` 根下**（延伸 ADR 0002 / 0003）。文件名自带组件名与版本，可与自编译产物、Percona 原件共存，靠前缀区分。
@@ -33,7 +33,7 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 
 ## 本地验证
 
-`scripts/<name>.sh --local <dir>` 不联网：从目录读取上游资产，做官方校验（此处没有校验文件则跳过），原样写到 `out/monitoring/packages/`。写出的文件应当与输入逐字节相同，可用于在上传前确认资产名是否仍然匹配。
+`scripts/monitoring.sh <name> --local <dir>` 不联网：从目录读取上游资产，做官方校验（此处没有校验文件则跳过），原样写到 `out/monitoring/packages/`。写出的文件应当与输入逐字节相同，可用于在上传前确认资产名是否仍然匹配。
 
 > 更新（ADR 0005）：本通道的驱动与解析器已泛化为 `scripts/mirror.sh` 与 `scripts/mirror_resolve.py`，
 > 用 `--section monitoring` 选段；`scripts/monitoring.sh` 保留为 shim，行为与本 ADR 描述一致。
@@ -70,12 +70,16 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 > dameng-exporter 例外：上游资产名带构建日期，无法从版本推导，不提供版本入口，升级仍改
 > config.yaml（固定 tag 保持不变）。
 
+> 更新（2026-12，组件 shim 删除）：`scripts/<name>.sh` 等 34 个薄 shim 全部删除——workflow
+> 直接调 `mirror.sh`，`--all` 也不经过 shim；组件级调用统一为 `scripts/<section>.sh <component>`，
+> `mirror.sh --all` 的真实运行路径同步改为单次驱动调用（原先按组件逐个起 shim 进程）。
+
 ## 相关
 
 - `config.yaml` 的 `monitoring` 段
 - `scripts/mirror_resolve.py`（配置 → 文件清单，查询上游资产；泛化前名 `monitoring_resolve.py`）
 - `scripts/mirror.sh`（下载、校验、上传；泛化前名 `monitoring.sh`）
 - `scripts/monitoring.sh`（monitoring 段 shim 入口）
-- `scripts/<name>.sh`（组件入口，含 direct 直链组件）
+- `scripts/monitoring.sh`（段入口，组件名作参数）
 - `.github/workflows/_mirror.yml`（`section: monitoring`）、`.github/workflows/monitoring.yml`
 - ADR 0005（同一套机制泛化到中间件组件）

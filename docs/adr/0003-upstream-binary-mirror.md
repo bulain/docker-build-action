@@ -33,7 +33,7 @@ Percona 官网（`downloads.percona.com`）带宽差，目标机直接下载 Per
 
 - 全部仅手动 `workflow_dispatch`，OSS 已存在的文件跳过。
 - 拆成三个单组件入口 `percona-server.yml` / `percona-xtrabackup.yml` / `percona-toolkit.yml`，固定 `--component`，可带 `version` 覆盖与 `force`；公共逻辑在可复用工作流 `_upstream-percona.yml`（`components` 空格分隔，支持一次传多个）。
-- 多主线合并（2026-12）：`percona-xtrabackup.yml` 一个入口覆盖 `percona-xtrabackup`（9.7/8.4）与 `percona-xtrabackup-8.0` 两条主线。`version` 填完整串时按 `major.minor` 收窄、须恰好命中一个组件（如 `8.0.36-30` 命中 8.0 线）；单组件入口的 `version` 直接覆盖，不要求同 `major.minor`。
+- 多主线合并（2026-12）：`percona-xtrabackup.yml` 一个入口覆盖 `percona-xtrabackup`（9.7/8.4）与 `percona-xtrabackup-8.0` 两条主线。`version` 填完整串时按 `major.minor` 收窄到命中的组件（如 `8.0.36-30` 命中 8.0 线），不属于任何已配置主线的版本回退到基础组件 `percona-xtrabackup` 临时镜像（不跟踪）；单组件入口的 `version` 直接覆盖，不要求同 `major.minor`。
 - `upstream-percona.yml` 为全量入口，不带组件筛选，只支持 `force`。
 
 不做定时任务：没有「探测最新版本」的输入，定时跑只会空转。

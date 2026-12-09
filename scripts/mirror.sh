@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 把上游发布件镜像到 OSS 的通用驱动。由 scripts/monitoring.sh / scripts/middleware.sh /
-# scripts/jdk.sh（经 --section）或 scripts/<component>.sh 调用，不直接执行。
+# scripts/jdk.sh（经 --section）调用，不直接执行。
 #
 # 与 upstream-percona.sh 的区别：产物分架构、用上游官方校验文件。与
 # scripts/<pkg>.sh（packages）的区别：不编译、不分档位。产物就是上游原件：
@@ -8,7 +8,7 @@
 # 设计见 docs/adr/0004-monitoring-upstream-mirror.md、
 # docs/adr/0005-middleware-upstream-mirror.md。
 #
-# 用法（通常经由 scripts/<section>.sh 或 scripts/<component>.sh 调用）：
+# 用法（通常经由 scripts/<section>.sh 调用）：
 #   scripts/mirror.sh --section <monitoring|middleware|jdk> <component> [--option ...] [镜像参数]
 #   镜像参数：
 #     --all                  镜像该段全部组件（忽略 component 位置参数与 --component）
@@ -19,7 +19,8 @@
 #     --dry-run              只解析并列出清单
 #     --skip-checksums       上游校验文件缺失时跳过，而不是失败
 #     --version <ver>        覆盖版本：单候选直接覆盖；多候选（多主线软件）按
-#                            major.minor 收窄、须恰好命中一条主线；不能与 --all 一起使用
+#                            major.minor 收窄，未命中主线回退基础组件（不跟踪）；
+#                            不能与 --all 一起使用
 #
 # 环境变量：
 #   OSS_BUCKET / OSS_ENDPOINT / OSS_REGION / OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET
@@ -63,7 +64,7 @@ while [ $# -gt 0 ]; do
     --dry-run) dry_run="true"; shift ;;
     --skip-checksums) skip_checksums="true"; shift ;;
     --version) version="${2:?--version 需要值}"; shift 2 ;;
-    -h | --help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "未知选项: $1" ;;
     # 组件名允许出现在任意位置：shim 会把 --section 放在参数序列最前面
     *) components+=("$1"); shift ;;
@@ -86,27 +87,6 @@ case "$section" in
   *) die "不支持的镜像段: ${section}（可选 monitoring / middleware / jdk）" ;;
 esac
 
-script_name=$(basename "${BASH_SOURCE[0]}")
-if [ "$all" = "true" ] && [ "$dry_run" != "true" ]; then
-  # 交给各组件自己的脚本执行，保证入口统一（手动触发与 push 走同一条路径）。
-  # dry-run 不走这里：它不联网，也不该因某个组件脚本缺少参数而失败
-  mapfile -t every < <("$python_bin" -c 'import sys,yaml; sec=sys.argv[1]; c=yaml.safe_load(open(sys.argv[2])); print("\n".join((c.get(sec) or {}).get("components") or {}))' "$section" "$config_file")
-  [ "${#every[@]}" -gt 0 ] || die "config.yaml 的 ${section}.components 为空"
-  # $@ 在解析阶段已被消费，转发参数要用解析后的变量重建
-  fwd=(--config "$config_file")
-  [ -n "$local_dir" ] && fwd+=(--local "$local_dir")
-  [ -n "$output_dir_override" ] && fwd+=(--output-dir "$output_dir_override")
-  [ "$skip_checksums" = "true" ] && fwd+=(--skip-checksums)
-  status=0
-  for comp in "${every[@]}"; do
-    log "==== ${comp} ===="
-    if ! bash "$SCRIPT_DIR/${comp}.sh" "${fwd[@]}"; then
-      status=1
-    fi
-  done
-  exit "$status"
-fi
-
 if [ "$all" = "true" ]; then
   components=()
   mapfile -t components < <("$python_bin" -c 'import sys,yaml; sec=sys.argv[1]; c=yaml.safe_load(open(sys.argv[2])); print("\n".join((c.get(sec) or {}).get("components") or {}))' "$section" "$config_file")
@@ -114,9 +94,7 @@ if [ "$all" = "true" ]; then
 fi
 
 if [ "${#components[@]}" -eq 0 ]; then
-  [ "$script_name" != "mirror.sh" ] || die "需要组件名：scripts/mirror.sh --section ${section} <component>，或用 --all"
-  # 由 scripts/<component>.sh 调用：把 $0 的基名当组件名
-  components=("${script_name%.sh}")
+  die "需要组件名：scripts/mirror.sh --section ${section} <component>，或用 --all"
 fi
 
 prefix="${OSS_PREFIX:-}"

@@ -18,7 +18,7 @@ on:
         type: string
         default: ""
       version:
-        description: "覆盖组件版本：单候选直接覆盖；多主线入口须与某条主线同 major.minor；需显式 components"
+        description: "覆盖组件版本：单候选直接覆盖；多主线入口按 major.minor 收窄，未命中主线回退基础组件（不跟踪）；需显式 components"
         required: false
         type: string
         default: ""
@@ -52,7 +52,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          # 段名决定 config.yaml 取值与输出通道，组件名会拼成 scripts/<name>.sh，都只接受白名单
+          # 段名决定 config.yaml 取值与输出通道，组件名会进 config 查询与日志，都只接受白名单
           case "$SECTION" in
             monitoring | middleware | jdk) ;;
             *) echo "未知镜像段: ${SECTION:-<空>}（可选 monitoring / middleware / jdk）" >&2; exit 1 ;;

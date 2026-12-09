@@ -2,13 +2,14 @@ name: mirror rabbitmq-server
 
 # 镜像 RabbitMQ generic-unix tar.xz（rabbitmq/rabbitmq-server）。不编译，见 docs/adr/0005。
 # 仅 workflow_dispatch 手动触发。version 留空镜像 config.yaml 里的三条维护主线
-# （4.4 / 4.2 / 3.13），填版本号则只镜像该版本，须与某条主线同 major.minor。
+# （4.4 / 4.2 / 3.13）；填版本号时与某条主线同 major.minor 则走该线，未配置的
+# 主线（如 4.1.8）回退到基础组件 rabbitmq-server 临时镜像（不进 config 台账）。
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "只镜像指定版本（如 4.2.10；留空镜像 config.yaml 三条主线）"
+        description: "只镜像指定版本（如 4.2.10、未配置主线的 4.1.8；留空镜像三条主线）"
         required: false
         default: ""
       force:
