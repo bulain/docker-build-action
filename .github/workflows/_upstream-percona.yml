@@ -1,18 +1,18 @@
 name: sync-percona-upstream
 
 # 可复用工作流：把 Percona 官网的二进制 tarball 镜像到 OSS。不编译，见 docs/adr/0003。
-# 由 percona-*.yml 单组件入口与 upstream-percona.yml（全量）调用。
+# 由 percona-*.yml 入口与 upstream-percona.yml（全量）调用。
 
 on:
   workflow_call:
     inputs:
-      component:
-        description: "只同步某个组件（留空全部）"
+      components:
+        description: "只同步某些组件（空格分隔，留空全部）"
         required: false
         type: string
         default: ""
       version:
-        description: "组件版本（完整串，如 9.7.2-2；需同时指定 component）"
+        description: "覆盖版本（完整串，如 8.0.36-30；需同时指定 components，多候选取同 major.minor 主线）"
         required: false
         type: string
         default: ""
@@ -41,26 +41,37 @@ jobs:
 
       - name: 校验组件名
         env:
-          COMPONENT: ${{ inputs.component }}
+          COMPONENTS: ${{ inputs.components }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [ -z "$COMPONENT" ] && exit 0
+          if [ -n "$VERSION" ] && [ -z "$COMPONENTS" ]; then
+            echo "version 输入需要显式 components，不能对全部组件做版本覆盖" >&2
+            exit 1
+          fi
+          [ -z "$COMPONENTS" ] && exit 0
           allowed=$("$RUNNER_TEMP/venv/bin/python" -c 'import yaml; print(" ".join(yaml.safe_load(open("config.yaml"))["upstream"]["components"]))')
-          case " $allowed " in
-            *" $COMPONENT "*) ;;
-            *) echo "未知组件: $COMPONENT（可选: $allowed）" >&2; exit 1 ;;
-          esac
+          read -r -a comps <<< "$COMPONENTS"
+          for c in "${comps[@]}"; do
+            case " $allowed " in
+              *" $c "*) ;;
+              *) echo "未知组件: $c（可选: $allowed）" >&2; exit 1 ;;
+            esac
+          done
 
       - uses: ./.github/actions/install-ossutil
 
       - name: 预演清单
         env:
-          COMPONENT: ${{ inputs.component }}
+          COMPONENTS: ${{ inputs.components }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           args=(--dry-run)
-          if [ -n "$COMPONENT" ]; then args+=(--component "$COMPONENT"); fi
+          if [ -n "$COMPONENTS" ]; then
+            read -r -a comps <<< "$COMPONENTS"
+            for c in "${comps[@]}"; do args+=(--component "$c"); done
+          fi
           if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
           scripts/upstream-percona.sh "${args[@]}"
 
@@ -72,11 +83,14 @@ jobs:
           OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
           OSS_REGION: ${{ secrets.OSS_REGION }}
           FORCE: ${{ inputs.force }}
-          COMPONENT: ${{ inputs.component }}
+          COMPONENTS: ${{ inputs.components }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           args=()
-          if [ -n "$COMPONENT" ]; then args+=(--component "$COMPONENT"); fi
+          if [ -n "$COMPONENTS" ]; then
+            read -r -a comps <<< "$COMPONENTS"
+            for c in "${comps[@]}"; do args+=(--component "$c"); done
+          fi
           if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
           scripts/upstream-percona.sh "${args[@]}"

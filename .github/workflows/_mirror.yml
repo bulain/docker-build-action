@@ -2,8 +2,8 @@ name: mirror-upstream
 
 # 可复用工作流：把上游发布件镜像到 OSS，段名决定处理 config.yaml 的哪一段
 # （monitoring / middleware / jdk）。不编译，见 docs/adr/0004、docs/adr/0005、
-# docs/adr/0006。由各组件入口（alertmanager.yml、silo.yml、temurin21.yml 等）
-# 与全量入口（monitoring.yml、middleware.yml、temurin.yml）调用。
+# docs/adr/0006。由各组件入口（alertmanager.yml、silo.yml、temurin.yml 等）
+# 与全量入口（monitoring.yml、middleware.yml）调用。
 
 on:
   workflow_call:
@@ -18,7 +18,7 @@ on:
         type: string
         default: ""
       version:
-        description: "覆盖组件版本（须与某条已配置主线同 major.minor）；需显式 components"
+        description: "覆盖组件版本：单候选直接覆盖；多主线入口须与某条主线同 major.minor；需显式 components"
         required: false
         type: string
         default: ""

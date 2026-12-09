@@ -3,6 +3,10 @@
 
 输出 JSON：{"files": [{"component", "version", "tier", "filename", "url"}], "count": N}
 tier 为空字符串表示该组件不分 glibc 档。
+
+--component 可重复；--version 覆盖版本：单候选直接覆盖，多候选（如
+percona-xtrabackup 与 percona-xtrabackup-8.0）按 major.minor 收窄且须恰好
+命中一个组件。
 """
 from __future__ import annotations
 
@@ -38,8 +42,14 @@ def tiers_for(comp: dict, version: str, default_tiers: list[str]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="config.yaml")
-    parser.add_argument("--component", default="", help="只解析某个组件，留空则全部")
-    parser.add_argument("--version", default="", help="覆盖该组件的版本列表（单值）")
+    parser.add_argument(
+        "--component", action="append", default=[], help="只解析某些组件，可多次；留空则全部"
+    )
+    parser.add_argument(
+        "--version",
+        default="",
+        help="覆盖版本：单候选直接覆盖；多候选取同 major.minor 主线（须恰好命中一个）",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="输出人类可读清单而非 JSON"
     )
@@ -58,12 +68,43 @@ def main() -> int:
         return 0
 
     if args.component:
-        if args.component not in components:
-            print(f"未知组件: {args.component}（可选: {', '.join(components)}）", file=sys.stderr)
+        unknown = [c for c in args.component if c not in components]
+        if unknown:
+            print(
+                f"未知组件: {', '.join(unknown)}（可选: {', '.join(components)}）",
+                file=sys.stderr,
+            )
             return 2
-        names = [args.component]
+        names = args.component
     else:
         names = list(components)
+
+    # --version 覆盖：单候选直接覆盖（跨 minor 升级也算同一组件）；多候选视为
+    # 多主线软件，按 major.minor 收窄且须恰好命中一个，避免把版本套到别的主线
+    if args.version:
+        try:
+            target_line = major_minor(args.version)
+        except ValueError:
+            raise SystemExit(
+                f"--version {args.version!r} 需要形如 8.4.13 或 9.7.2-2 的版本号"
+            ) from None
+        if len(names) > 1:
+            matched = [
+                n
+                for n in names
+                if target_line
+                in {major_minor(str(v)) for v in components[n]["versions"]}
+            ]
+            if len(matched) != 1:
+                lines = ", ".join(
+                    f"{n}={','.join(str(v) for v in components[n]['versions'])}"
+                    for n in names
+                )
+                raise SystemExit(
+                    f"--version {args.version} 需要恰好命中一条已配置的主线"
+                    f"（候选: {lines}）；新增主线请先在 config.yaml 添加组件"
+                )
+            names = matched
 
     default_tiers = [str(t) for t in upstream.get("glibc_tiers", [])]
 

@@ -7,7 +7,9 @@
 # 用法：
 #   scripts/upstream-percona.sh                    # 全部组件、全部版本
 #   scripts/upstream-percona.sh --component percona-xtrabackup
-#   scripts/upstream-percona.sh --version 9.7.2-2  # 需同时给 --component
+#   scripts/upstream-percona.sh --component percona-xtrabackup --component percona-xtrabackup-8.0
+#   scripts/upstream-percona.sh --version 9.7.2-2  # 需同时给 --component；
+#                                                  # 多候选取同 major.minor 的主线
 #   scripts/upstream-percona.sh --dry-run          # 只列出将要处理的文件
 #   FORCE=true scripts/upstream-percona.sh         # 覆盖 OSS 上已存在的文件
 #
@@ -29,13 +31,13 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 log() { printf '[upstream] %s\n' "$*" >&2; }
 die() { printf '[upstream] ERROR: %s\n' "$*" >&2; exit 1; }
 
-component=""
+components=()
 version=""
 dry_run="false"
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --component) component="${2:?--component 需要值}"; shift 2 ;;
+    --component) components+=("${2:?--component 需要值}"); shift 2 ;;
     --version) version="${2:?--version 需要值}"; shift 2 ;;
     --config) config_file="${2:?--config 需要值}"; shift 2 ;;
     --dry-run) dry_run="true"; shift ;;
@@ -48,7 +50,7 @@ config_file="${config_file:-$REPO_ROOT/config.yaml}"
 [ -f "$config_file" ] || die "找不到配置文件: $config_file"
 
 # --version 只能配合 --component：全局覆盖会把同一版本号套到所有组件上
-if [ -n "$version" ] && [ -z "$component" ]; then
+if [ -n "$version" ] && [ "${#components[@]}" -eq 0 ]; then
   die "--version 必须与 --component 一起使用"
 fi
 
@@ -56,7 +58,7 @@ python_bin="${PYTHON:-python3}"
 command -v "$python_bin" >/dev/null 2>&1 || die "缺少 python3（解析 config.yaml 用）"
 
 resolve_args=(--config "$config_file")
-if [ -n "$component" ]; then resolve_args+=(--component "$component"); fi
+for comp in "${components[@]}"; do resolve_args+=(--component "$comp"); done
 if [ -n "$version" ]; then resolve_args+=(--version "$version"); fi
 
 if [ "$dry_run" = "true" ]; then

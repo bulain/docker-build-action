@@ -1,10 +1,17 @@
-name: mirror jdk (all)
+name: mirror temurin
 
-# 一键手动镜像全部 JDK 组件；各单组件入口同样仅支持手动触发。
+# 一键手动镜像 JDK。temurin 8/17/21/25 共用一个入口，见 docs/adr/0006。
+# version 留空镜像全部四个组件；填版本号则按 major.minor 收窄、只镜像命中的那个
+# （如 21.0.14.1+2 -> temurin21）。注意 temurin8 的 release 标识（jdk8u512-b09）
+# 无法从版本推导，升级 8 仍须改 config.yaml 的 version 与 release_name。
 
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "只镜像指定版本（如 21.0.14.1+2；留空镜像 8/17/21/25 全部）"
+        required: false
+        default: ""
       force:
         description: "覆盖 OSS 上已存在的产物"
         required: false
@@ -19,6 +26,7 @@ jobs:
     uses: ./.github/workflows/_mirror.yml
     with:
       section: jdk
-      components: ""
+      components: "temurin8 temurin17 temurin21 temurin25"
+      version: ${{ inputs.version || '' }}
       force: ${{ inputs.force || false }}
     secrets: inherit

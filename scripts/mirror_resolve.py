@@ -23,9 +23,10 @@
 - strip: 转换时是否对 ELF 做 --strip-unneeded，true / false。
 - expected_hash: catalog 类组件拿到的官方哈希（adoptium / grafana API、sonatype 边车、
   MySQL 页面），无则 -。
-- --version 覆盖单个维护线的版本：在候选组件里按 major.minor 匹配（同 repo 多主线
-  组件，如 rabbitmq 的 4.4 / 4.2 / 3.13），要求恰好命中一个；命中后替换其 version，
-  配置里的 tag 用 {version} 占位符跟着推导。dry-run 与 --local 同样生效。
+- --version 覆盖版本：候选只有一个组件时直接覆盖（如 alertmanager 0.35 -> 0.36）；
+  候选多个时按 major.minor 匹配维护线（同 repo 多主线组件，如 rabbitmq 的 4.4 / 4.2 /
+  3.13），要求恰好命中一个；命中后替换其 version，配置里的 tag 用 {version} 占位符
+  跟着推导。dry-run 与 --local 同样生效。
 """
 from __future__ import annotations
 
@@ -244,8 +245,8 @@ def resolve_tag(comp: dict, version: str) -> str:
 def override_version(name: str, comp: dict, version: str) -> dict:
     """--version 覆盖：换掉 version，tag 从 {version} 模板重新展开。
 
-    固定 tag（pgsty 的 RELEASE.<ISO>）与 adoptium 的 release_name 都无法从新版本
-    推导，拒绝覆盖，避免拿旧标识拼新资产名。
+    固定 tag（pgsty 的 RELEASE.<ISO>）、adoptium 的 release_name 与显式 files
+    清单都无法从新版本推导，拒绝覆盖，避免拿旧标识拼新资产名或静默沿用旧清单。
     """
     tag_tpl = str(comp.get("tag") or "")
     if tag_tpl and "{version}" not in tag_tpl:
@@ -253,7 +254,12 @@ def override_version(name: str, comp: dict, version: str) -> dict:
             f"{name}: tag {tag_tpl!r} 不含 {{version}} 占位符，无法按 --version 覆盖版本"
         )
     if comp.get("release_name"):
-        raise SystemExit(f"{name}: 配置了 release_name，无法按 --version 覆盖版本")
+        raise SystemExit(
+            f"{name}: 配置了 release_name，无法从新版本推导 release 标识；"
+            "升级时请同时改 config.yaml 的 version 与 release_name"
+        )
+    if comp.get("files"):
+        raise SystemExit(f"{name}: 显式 files 清单组件不支持 --version 覆盖")
     return {**comp, "version": version, "tag": resolve_tag(comp, version)}
 
 
@@ -468,7 +474,7 @@ def main() -> int:
     parser.add_argument(
         "--version",
         default="",
-        help="覆盖版本：只解析与它同 major.minor 维护线的组件（候选里须恰好命中一个）",
+        help="覆盖版本：单候选直接覆盖；多候选取同 major.minor 维护线（须恰好命中一个）",
     )
     parser.add_argument("--tsv", action="store_true", help="输出 TSV 行")
     parser.add_argument("--dry-run", action="store_true", help="人类可读清单，不查询上游")
@@ -496,30 +502,32 @@ def main() -> int:
     arches = [str(a) for a in section.get("architectures") or ["amd64", "arm64"]]
     names = args.component or list(components)
 
-    # --version 只做维护线内的版本覆盖：候选里按 major.minor 匹配且恰好命中一个，
-    # 避免把同一版本号套到不相干的组件上；新增维护线仍需在 config.yaml 加组件
+    # --version 覆盖：单候选直接覆盖（如 alertmanager 升级跨 minor）；多候选
+    # 视为多主线软件（rabbitmq / nacos / temurin），按 major.minor 收窄且须恰好
+    # 命中一条，避免把同一版本号套到不相干的主线上；新增主线仍需在 config.yaml 加组件
     if args.version:
         try:
             target_line = major_minor(args.version)
         except ValueError:
             raise SystemExit(f"--version 需要形如 4.2.10 的版本号: {args.version!r}") from None
-        matched = [
-            n
-            for n in names
-            if components[n].get("version") is not None
-            and major_minor(str(components[n]["version"])) == target_line
-        ]
-        if len(matched) != 1:
-            lines = ", ".join(
-                f"{n}={components[n]['version']}"
+        if len(names) > 1:
+            matched = [
+                n
                 for n in names
                 if components[n].get("version") is not None
-            )
-            raise SystemExit(
-                f"--version {args.version} 需要恰好命中一条已配置的维护线"
-                f"（候选: {lines or '无'}）；新增维护线请先在 config.yaml 添加组件"
-            )
-        names = matched
+                and major_minor(str(components[n]["version"])) == target_line
+            ]
+            if len(matched) != 1:
+                lines = ", ".join(
+                    f"{n}={components[n]['version']}"
+                    for n in names
+                    if components[n].get("version") is not None
+                )
+                raise SystemExit(
+                    f"--version {args.version} 需要恰好命中一条已配置的维护线"
+                    f"（候选: {lines or '无'}）；新增维护线请先在 config.yaml 添加组件"
+                )
+            names = matched
 
     files = []
     cache: dict[tuple, dict] = {}

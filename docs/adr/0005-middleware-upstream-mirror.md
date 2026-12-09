@@ -21,7 +21,7 @@ SILO（`pgsty/silo`）与 mcli（`pgsty/mc`）、RustFS 服务端与 CLI（`rust
 - **RustFS 的两个命名坑**：服务端资产按 `x86_64/aarch64` 命名（本仓库统一用 `amd64/arm64`），靠显式 `assets` 模板消化，不引入全局架构别名；服务端发的是 zip，保持原压缩类型（alloy 已有先例）。服务端与 CLI 都同时提供 gnu / musl 变体，**统一选 gnu（glibc）**，与目标 EL 系统及自编译产物的 libc 环境一致，musl 变体不镜像。
 - **RabbitMQ 无哈希校验文件**：generic-unix tar.xz 是 BEAM 字节码，`single: true` 一套覆盖双架构；GitHub release 只附 GPG `.asc` 签名、没有 sha256/md5 文件，走既有「告警 + 自算 sha256 侧车」路径（与 grafana 同等待遇）。运行期依赖目标机 Erlang，由本仓库 `packages.erlang` 自编译产物提供。
 - **同一 repo 多维护主线拆独立组件（2026-11）**：RabbitMQ 并行保留 4.4 / 4.2 / 3.13 三条主线（`rabbitmq-server` / `rabbitmq-server-4.2` / `rabbitmq-server-3.13`），Nacos 并行保留 3.3 / 3.2 / 2.5 三条（`nacos-server` / `nacos-server-3.2` / `nacos-server-2.5`），仍守一组件一版本，产物名自带版本号可在 OSS 共存。这暴露 resolver 的 GitHub 资产缓存只按 repo 做 key 的缺陷：同 repo 不同 tag 的组件会串用第一个 tag 的资产表。缓存 key 改为 `(gh, repo, tag)` 三元组，每个 release 仍只查一次 API。
-- **RabbitMQ 统一入口支持版本覆盖（2026-12）**：三条主线的三个 workflow 合并为 `rabbitmq-server.yml`，新增 `version` 输入——留空镜像三条主线，填版本则只镜像该版本。覆盖只落在与某条已配置主线同 `major.minor` 的组件上：resolver 的 `--version` 在候选组件里按 `major.minor` 匹配，要求恰好命中一个，否则报错（新增维护线仍需先在 config.yaml 加组件）。为让 release tag 跟随版本，RabbitMQ 的 `tag` 改用 `v{version}` 模板；resolver 对不含 `{version}` 占位符的固定 tag（pgsty 的 `RELEASE.<ISO>`）与配置了 `release_name` 的组件拒绝版本覆盖，避免拿旧标识拼新资产名。`_mirror.yml` 的 `version` 输入只能配合显式 `components`（不能对整段覆盖），此时按单次调用把整个候选列表交给驱动，由 resolver 完成主线收窄。
+- **镜像入口统一支持版本覆盖（2026-12）**：每个软件收敛为一个入口，新增 `version` 输入——留空按 config.yaml 全跑（多主线软件跑全部主线），填版本则只镜像该版本。多主线家族随之合并：`rabbitmq-server.yml`（4.4/4.2/3.13）与 `nacos-server.yml`（3.3/3.2/2.5）各只保留一个入口，`temurin.yml` 同理覆盖 8/17/21/25（见 ADR 0006）。resolver 的 `--version` 语义：候选只有一个组件时直接覆盖（跨 minor 升级也算同一组件，如 alertmanager 0.35→0.36）；候选多个时按 `major.minor` 收窄、要求恰好命中一条主线，否则报错（新增维护线仍需先在 config.yaml 加组件）。为让 release tag 跟随版本，可推导的固定 tag 改为 `v{version}` 模板；resolver 对不含 `{version}` 占位符的固定 tag（pgsty 的 `RELEASE.<ISO>`）、配置了 `release_name` 的组件（temurin8）与显式 files 清单（mysql）拒绝版本覆盖，避免拿旧标识拼新资产名或沿用旧清单。`_mirror.yml` 的 `version` 输入只能配合显式 `components`（不能对整段覆盖），此时按单次调用把整个候选列表交给驱动，由 resolver 完成主线收窄。
 - **Nacos 只有 md5，扩展而不是绕过校验**：Nacos 是 Java 产物（`single: true`），上游只给 BSD 格式的 `.md5`（`MD5 (file) = <hash>`）。resolver 新增 `checksums.algorithm: md5`，驱动的 `verify_official` 用 `md5sum` 校验，awk 同时兼容 coreutils（`hash  name`）与 BSD 两种行格式；官方 md5 强校验照过，我们自己的 `.sha256` 侧车仍照常生成上传。
 - **RocketMQ 走 Apache 直链，裸哈希边车有两种格式（2026-11）**：RocketMQ 不经 GitHub 分发，二进制 `rocketmq-all-<ver>-bin-release.zip` 在 Apache 镜像站，用 `catalog: direct` 固定 URL；选 `archive.apache.org` 永久地址而不是 `dlcdn.apache.org`——后者只保留最新版，钉死版本在新版发布后会 404。它的 `.sha512` 边车是 `gpg --print-md` 风格（`filename: 大写 HASH 按空格与换行分组`），与 Maven 的单行连续 hex 不同。resolver 的 `parse_bare_hash` 统一处理两种裸哈希：带 `filename:` 前缀时剥掉，再去空白转小写，归一化结果交给驱动的 sha512sum 强校验（`checksums.bare` 通道，见 ADR 0004 的 direct catalog）。
 - **本地离线验证沿用 `--local`**：校验文件名不再硬编码 `SHA256SUMS`，改为取配置里校验文件 URL 的 basename，因此 `nacos-server-3.3.0.tar.gz.md5`、`sha256sums.txt` 等命名都能离线复现校验。
@@ -47,12 +47,12 @@ Nexus Repository Manager 的 Linux tarball 用于目标机解压安装，是本�
 
 ## 触发
 
-- 与 monitoring 通道一致：单组件 workflow（`silo.yml` 等）只跑该组件，可勾选 `force`；`middleware.yml` 跑全量（`scripts/middleware.sh --all`）。RabbitMQ 的三条主线共用一个 `rabbitmq-server.yml`，`version` 输入可单独镜像其中某个版本（如 `4.2.10`），留空则三条主线全跑。
+- 与 monitoring 通道一致：单组件 workflow（`silo.yml` 等）只跑该组件，可勾选 `force`；`middleware.yml` 跑全量（`scripts/middleware.sh --all`）。多主线软件各只有一个入口：`rabbitmq-server.yml`（4.4/4.2/3.13）与 `nacos-server.yml`（3.3/3.2/2.5）的 `version` 输入按 `major.minor` 收窄、留空则全部主线都跑；单组件入口（rustfs / rustfs-cli / rocketmq / nexus）的 `version` 直接覆盖。silo / mcli（固定 RELEASE tag）、mysql（显式 files 清单）不提供版本覆盖。
 - 全部入口仅手动 `workflow_dispatch`，不做定时任务：没有「探测最新版本」的输入，定时跑只会空转。
 
 ## 本地验证
 
-- `scripts/middleware.sh --all --dry-run`：不联网回显十个待镜像文件（四组件 × 双架构 + 两个 single）。
+- `scripts/middleware.sh --all --dry-run`：不联网回显全部组件的待镜像文件。
 - 去掉 `--dry-run` 后 resolver 会实查每个 repo+tag 的 release 资产，资产名对不上立即失败（本次准备阶段就靠它拦下了 `silo-` / `silo_` 连字符错误）。
 - `scripts/<name>.sh --local <dir>` 不联网：从目录读取上游资产与同名官方校验文件，校验后原样写到 `out/middleware/packages/`，输出与输入逐字节相同。
 

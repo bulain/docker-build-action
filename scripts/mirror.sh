@@ -18,8 +18,8 @@
 #     --output-dir <dir>     本地输出目录（默认 $REPO_ROOT/out/<section>）
 #     --dry-run              只解析并列出清单
 #     --skip-checksums       上游校验文件缺失时跳过，而不是失败
-#     --version <ver>        覆盖版本：只处理与 <ver> 同 major.minor 维护线的组件，
-#                            不能与 --all 一起使用
+#     --version <ver>        覆盖版本：单候选直接覆盖；多候选（多主线软件）按
+#                            major.minor 收窄、须恰好命中一条主线；不能与 --all 一起使用
 #
 # 环境变量：
 #   OSS_BUCKET / OSS_ENDPOINT / OSS_REGION / OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "覆盖版本（完整串，如 9.7.2-3；留空使用 config.yaml）"
+        description: "覆盖版本（完整串，如 3.7.0；留空使用 config.yaml）"
         required: false
         default: ""
       force:
@@ -22,7 +22,7 @@ jobs:
   sync:
     uses: ./.github/workflows/_upstream-percona.yml
     with:
-      component: "percona-toolkit"
+      components: "percona-toolkit"
       version: ${{ inputs.version || '' }}
       force: ${{ inputs.force || false }}
     secrets: inherit

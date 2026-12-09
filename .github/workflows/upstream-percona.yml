@@ -1,7 +1,8 @@
 name: sync percona upstream (all)
 
 # 一键手动镜像全部 Percona 组件；单组件入口见 percona-server / percona-xtrabackup /
-# percona-toolkit 三个 workflow。设计见 docs/adr/0003。
+# percona-toolkit 三个 workflow（percona-xtrabackup 覆盖 9.7/8.4 与 8.0 两条主线）。
+# 设计见 docs/adr/0003。
 
 on:
   workflow_dispatch:

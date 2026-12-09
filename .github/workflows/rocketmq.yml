@@ -6,6 +6,10 @@ name: mirror rocketmq
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "覆盖版本（如 5.5.2；留空使用 config.yaml）"
+        required: false
+        default: ""
       force:
         description: "覆盖 OSS 上已存在的产物"
         required: false
@@ -21,5 +25,6 @@ jobs:
     with:
       section: middleware
       components: "rocketmq"
+      version: ${{ inputs.version || '' }}
       force: ${{ inputs.force || false }}
     secrets: inherit

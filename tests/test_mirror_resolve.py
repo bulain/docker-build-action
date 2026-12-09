@@ -88,17 +88,60 @@ def test_version_override_narrows_to_maintenance_line():
 
 
 def test_version_override_rejects_unconfigured_line():
+    # 多候选才做主线收窄：同样三条主线里找不到 9.9 这条线
     proc = _run_resolver(
         "--section",
         "middleware",
         "--component",
         "rabbitmq-server",
+        "--component",
+        "rabbitmq-server-4.2",
+        "--component",
+        "rabbitmq-server-3.13",
         "--version",
         "9.9.9",
         "--dry-run",
     )
     assert proc.returncode != 0
     assert "维护线" in proc.stderr
+    assert "9.9.9" in proc.stderr
+
+
+def test_version_override_single_candidate_crosses_minor():
+    # 单候选（alertmanager 0.35.0）直接覆盖到 0.36.0，不要求 major.minor 相同
+    proc = _run_resolver(
+        "--section",
+        "monitoring",
+        "--component",
+        "alertmanager",
+        "--version",
+        "0.36.0",
+        "--dry-run",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert (
+        "alertmanager\t0.36.0\tamd64\talertmanager-0.36.0.linux-amd64.tar.gz"
+        in proc.stdout
+    )
+    assert (
+        "alertmanager\t0.36.0\tarm64\talertmanager-0.36.0.linux-arm64.tar.gz"
+        in proc.stdout
+    )
+
+
+def test_version_override_rejects_explicit_files_component():
+    # mysql 是显式 files 清单：资产名与版本一一对应，换版本不能沿用旧清单
+    proc = _run_resolver(
+        "--section",
+        "middleware",
+        "--component",
+        "mysql",
+        "--version",
+        "8.4.14",
+        "--dry-run",
+    )
+    assert proc.returncode != 0
+    assert "files" in proc.stderr
 
 
 def test_version_override_rejects_fixed_tag(tmp_path):

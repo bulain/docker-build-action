@@ -24,6 +24,23 @@ DRY_RUN_CASES = [
             "--version", "4.2.10", "--dry-run",
         ],
     ),
+    (
+        "jdk-version",
+        [
+            "scripts/mirror.sh", "--section", "jdk",
+            "temurin8", "temurin17", "temurin21", "temurin25",
+            "--version", "21.0.14.1+2", "--dry-run",
+        ],
+    ),
+    (
+        "upstream-xtrabackup-version",
+        [
+            "scripts/upstream-percona.sh",
+            "--component", "percona-xtrabackup",
+            "--component", "percona-xtrabackup-8.0",
+            "--version", "8.0.36-30", "--dry-run",
+        ],
+    ),
 ]
 
 

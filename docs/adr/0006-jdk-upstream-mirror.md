@@ -21,7 +21,7 @@ Adoptium Temurin 的 JDK tarball 通过官方站点 <https://adoptium.net/temuri
 
 ## 触发与本地验证
 
-- 单组件入口 `temurin8.yml` / `temurin17.yml` / `temurin21.yml` / `temurin25.yml`，全量入口 `temurin.yml`，均可勾选 `force`。
+- `temurin.yml` 一个入口覆盖 8/17/21/25：`version` 留空全跑，填版本（如 `21.0.14.1+2`）按 `major.minor` 收窄到命中的组件；可勾选 `force`。temurin8 配置了 `release_name`，resolver 拒绝其版本覆盖——升级 8 须同时改 config.yaml 的 `version` 与 `release_name`。
 - 预演：`scripts/jdk.sh --all --dry-run` 只回显清单，不查上游、不联网。
 - 本地验证：`scripts/temurin21.sh --local /home/bulain/ansible-deploy/files/linux` 不联网，从目录读取资产；目录里有同名 `.sha256.txt` 时校验，否则告警跳过。结果写到 `out/jdk/packages/`。
 
@@ -30,4 +30,4 @@ Adoptium Temurin 的 JDK tarball 通过官方站点 <https://adoptium.net/temuri
 - `config.yaml` 的 `jdk` 段
 - `scripts/jdk.sh`（段入口）、`scripts/temurin8.sh` / `temurin17.sh` / `temurin21.sh` / `temurin25.sh`（组件入口）
 - `scripts/mirror.sh`、`scripts/mirror_resolve.py`（共用驱动与解析器，后者含 `catalog: adoptium`）
-- `.github/workflows/_mirror.yml`（`section: jdk`）、`temurin.yml`、`temurin8.yml`、`temurin17.yml`、`temurin21.yml`、`temurin25.yml`
+- `.github/workflows/_mirror.yml`（`section: jdk`）、`temurin.yml`（8/17/21/25 统一入口）

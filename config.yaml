@@ -95,8 +95,8 @@ monitoring:
       repo: "prometheus/alertmanager"
       # prometheus 的资产版本不带 v（tag 是 v0.35.0），这里也按这个格式写
       version: "0.35.0"
-      # release tag 与版本号不同名，单独声明；缺省时回落到 version
-      tag: "v0.35.0"
+      # tag 用 {version} 模板：version 输入覆盖版本时跟着推导
+      tag: "v{version}"
       assets:
         amd64: "alertmanager-{version}.linux-amd64.tar.gz"
         arm64: "alertmanager-{version}.linux-arm64.tar.gz"
@@ -121,7 +121,7 @@ monitoring:
       # assets 给带版本的 OSS 产物名。上游发 zip，压缩类型原样保留
       catalog: "direct"
       version: "1.22.0"
-      tag: "v1.22.0"
+      tag: "v{version}"
       assets:
         amd64: "alloy-{version}.linux-amd64.zip"
         arm64: "alloy-{version}.linux-arm64.zip"
@@ -201,7 +201,7 @@ monitoring:
       # 仓库已改名重定向，API 会自动跟随；资产名用下划线且版本号不带 v
       repo: "nginxinc/nginx-prometheus-exporter"
       version: "1.5.3"
-      tag: "v1.5.3"
+      tag: "v{version}"
       assets:
         amd64: "nginx-prometheus-exporter_{version}_linux_amd64.tar.gz"
         arm64: "nginx-prometheus-exporter_{version}_linux_arm64.tar.gz"
@@ -235,7 +235,7 @@ monitoring:
       # key，「已存在即跳过」会永久失效
       catalog: "direct"
       version: "2.34.0"
-      tag: "v2.34.0"
+      tag: "v{version}"
       single: true
       assets:
         default: "opentelemetry-javaagent-{version}.jar"
@@ -318,10 +318,10 @@ middleware:
 
     rustfs-cli:
       # RustFS 官方 CLI（仓库名是 cli，产品名 rustfs-cli）。tag 带 v 而资产名也带 v，
-      # version 保持无 v，tag 单独声明。同样选 gnu 变体；无 gnu 后缀的是 musl 包。
+      # version 保持无 v，tag 用 {version} 模板。同样选 gnu 变体；无 gnu 后缀的是 musl 包。
       repo: "rustfs/cli"
       version: "0.1.37"
-      tag: "v0.1.37"
+      tag: "v{version}"
       assets:
         amd64: "rustfs-cli-linux-amd64-gnu-v{version}.tar.gz"
         arm64: "rustfs-cli-linux-arm64-gnu-v{version}.tar.gz"

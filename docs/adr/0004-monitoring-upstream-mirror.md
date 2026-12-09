@@ -61,6 +61,15 @@ Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs（含工具集�
 > 丢弃 HTML 错误页等错格式残片，避免在错误页上续传出结构错误的包。实现集中在
 > `scripts/lib/archive.sh`，由 `common.sh` / `mirror.sh` / `upstream-percona.sh` 共用。
 
+> 更新（2026-12，版本覆盖）：单组件入口统一加 `version` 输入（留空用 config.yaml，规则见
+> ADR 0005 的版本覆盖条目）——alertmanager、alertmanager-webhook-adapter、alloy、grafana、
+> victoria-metrics、victoria-logs、vmutils、vlutils、两个 Grafana 数据源插件、sql-exporter、
+> nginx-prometheus-exporter、jmx-prometheus-standalone、opentelemetry-javaagent、aliyun-ossutil、
+> apache-maven。可推导的固定 tag（alertmanager / alloy / nginx-prometheus-exporter /
+> opentelemetry-javaagent）改为 `v{version}` 模板，覆盖版本时 release tag 跟着推导。
+> dameng-exporter 例外：上游资产名带构建日期，无法从版本推导，不提供版本入口，升级仍改
+> config.yaml（固定 tag 保持不变）。
+
 ## 相关
 
 - `config.yaml` 的 `monitoring` 段

@@ -22,7 +22,7 @@ jobs:
   sync:
     uses: ./.github/workflows/_upstream-percona.yml
     with:
-      component: "percona-server"
+      components: "percona-server"
       version: ${{ inputs.version || '' }}
       force: ${{ inputs.force || false }}
     secrets: inherit

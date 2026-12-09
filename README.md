@@ -49,8 +49,10 @@ Percona 官网下载慢，`scripts/upstream-percona.sh` 把 Percona Server / Xtr
 - 当前镜像：percona-server 8.4.10-10 / 9.7.2-3，percona-xtrabackup 8.4.0-7 / 9.7.2-2（glibc 2.28 / 2.34，
   另有 2.39），percona-xtrabackup-8.0 8.0.35-31（独立维护线，glibc 2.17 / 2.28 / 2.34 覆盖 el7–el9；
   8.0.35 的 tarball 只发到构建号 -31），percona-toolkit 3.7.0；均 x86_64 minimal。
-- 触发：仅手动 `workflow_dispatch`；单组件入口（percona-server / percona-xtrabackup / percona-xtrabackup-8.0 /
-  percona-toolkit）可指定 `version` / `force`，全量入口 `upstream-percona.yml` 只支持 `force`。
+- 触发：仅手动 `workflow_dispatch`；单组件入口（percona-server / percona-xtrabackup / percona-toolkit）
+  可指定 `version` / `force`。XtraBackup 一个入口覆盖 9.7/8.4 与 8.0 两条主线：`version` 填完整串
+  （如 `8.0.36-30`）时按 major.minor 收窄到命中的主线，留空同步两条主线的全部配置版本。
+  全量入口 `upstream-percona.yml` 只支持 `force`。
 - OSS 路径：`oss://{bucket}/linux/{原始文件名}` + 同名 `.sha256`。
 - 校验：Percona 不提供校验文件，`.sha256` 由脚本首次下载后自算（非官方值），重跑时与远端比对、不一致则告警。
   下载后先做 `gzip -t` 完整性自检，拒绝 HTML 错误页；续传前按文件头丢弃错格式残片。
@@ -71,7 +73,9 @@ opentelemetry-javaagent、aliyun-ossutil、apache-maven 同样只从 GitHub / �
   模板 `urls`（aliyun-ossutil / apache-maven / opentelemetry-javaagent / alloy），不查任何 API，`assets` 与 `urls`
   允许不同名，`source_assets` 可声明上游原名供下载与校验匹配。otel 与 alloy 上游资产不带版本号，
   落 OSS 时补上（alloy 对齐 grafana 风格 `alloy-<version>.linux-<arch>.zip`）。
-- 触发：全部仅手动 `workflow_dispatch`；单组件 workflow 只跑该组件，`monitoring.yml` 全量重跑，均可勾选 `force`。
+- 触发：全部仅手动 `workflow_dispatch`；单组件 workflow 只跑该组件，`monitoring.yml` 全量重跑，均可勾选
+  `force`；单组件入口可填 `version` 覆盖版本（tag 按 `v{version}` 模板推导）。dameng-exporter 例外：
+  上游资产名带构建日期，无法从版本推导，升级仍须改 config.yaml。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`，与自编译产物、Percona 原件同层。
 - 校验：下载原件后按上游 `SHA256SUMS`（或 grafana.com API 给出的 sha256）校验，不通过即失败；apache-maven 官方只给
   裸 sha512 边车（`checksums.bare`），驱动按 sha512 强校验；dameng-exporter、opentelemetry-javaagent、aliyun-ossutil
@@ -107,8 +111,10 @@ GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例�
   归一化后按 expected_hash 强校验（Maven 的单行裸 sha512 走同一通道）；rabbitmq 的 GitHub release
   只有 GPG 签名、无哈希文件，告警后自算 sha256。自制 minimal 产物统一只附自算 sha256 侧车。
 - 触发：全部仅手动 `workflow_dispatch`；单组件 workflow 只跑该组件，`middleware.yml` 全量重跑，均可勾选 `force`。
-  RabbitMQ 三条主线共用一个 `rabbitmq-server.yml`：`version` 输入填版本号（如 `4.2.10`）只镜像该版本，
-  须与 config.yaml 某条主线同 major.minor；留空镜像三条主线。
+  多主线软件各只有一个入口：rabbitmq-server（4.4/4.2/3.13）与 nacos-server（3.3/3.2/2.5）的 `version`
+  输入填版本号（如 `4.2.10` / `3.2.5`）按 major.minor 收窄到命中的主线，留空则全部主线都跑；其余单组件
+  入口（rustfs / rustfs-cli / rocketmq / nexus）可直接填 `version` 覆盖。MySQL（显式 files 清单）、
+  silo / mcli（固定 RELEASE tag）无法从版本推导，不提供版本覆盖。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`，与其他通道同层。
 - 本地验证：`scripts/<name>.sh --local <dir>` 从目录读取上游资产与同名官方校验文件，
   结果写到 `out/middleware/packages/`，不联网、不上传。
@@ -128,8 +134,9 @@ Adoptium Temurin 的 JDK tarball 从官方站点 <https://adoptium.net/temurin/r
   Adoptium 的补丁版可能只发 x64，配置取两架构共有的版本，避免同一机群混用不同构建。
 - 文件名由 API 决定（`OpenJDK<major>U-jdk_<x64|aarch64>_linux_hotspot_<ver>.tar.gz`）；
   checksum 取自 API 的 `package.checksum`，OSS 侧仍附同名 `.sha256`。
-- 触发：单组件入口 `temurin8.yml` / `temurin17.yml` / `temurin21.yml` / `temurin25.yml`，
-  全量入口 `temurin.yml`，均可勾选 `force`。
+- 触发：`temurin.yml` 一个入口覆盖 8/17/21/25（`version` 留空全跑，填如 `21.0.14.1+2`
+  按 major.minor 收窄），可勾选 `force`；temurin8 的 release 标识无法从版本推导，升级 8 仍须改
+  config.yaml 的 `version` 与 `release_name`。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`。
 - 本地验证：`scripts/temurin21.sh --local /home/bulain/ansible-deploy/files/linux`，
   不联网，结果写到 `out/jdk/packages/`。
@@ -192,12 +199,12 @@ scripts/gen_matrix.py          config.yaml -> Actions matrix
                                        monitoring / middleware / jdk 三段）
 .github/actions/prepare-pyyaml/        composite action：venv + PyYAML
 .github/actions/install-ossutil/       composite action：ossutil v2（版本号唯一出处）
-.github/workflows/<component>.yml      监控组件镜像入口（10 个）
+.github/workflows/<component>.yml      监控组件镜像入口（16 个）
 .github/workflows/monitoring.yml       监控组件全量镜像入口
 .github/workflows/<component>.yml      中间件镜像入口（silo / mcli / rustfs /
                                        rustfs-cli / rabbitmq-server / nacos-server / mysql / nexus）
 .github/workflows/middleware.yml       中间件全量镜像入口（含 MySQL 交叉 strip 工具链）
-.github/workflows/temurin.yml          JDK 全量镜像入口（temurin8/17/21/25.yml 为单组件入口）
+.github/workflows/temurin.yml          JDK 镜像入口（8/17/21/25 一个入口，version 选版本）
 .github/workflows/lint.yml             push / PR 触发的 actionlint + shellcheck + pytest
 tests/                         pytest 离线测试（矩阵 / 解析器 / dry-run）与 requirements.txt
 GLOSSARY.md                    术语
