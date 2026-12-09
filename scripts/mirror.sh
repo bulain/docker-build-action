@@ -18,6 +18,8 @@
 #     --output-dir <dir>     本地输出目录（默认 $REPO_ROOT/out/<section>）
 #     --dry-run              只解析并列出清单
 #     --skip-checksums       上游校验文件缺失时跳过，而不是失败
+#     --version <ver>        覆盖版本：只处理与 <ver> 同 major.minor 维护线的组件，
+#                            不能与 --all 一起使用
 #
 # 环境变量：
 #   OSS_BUCKET / OSS_ENDPOINT / OSS_REGION / OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET
@@ -46,6 +48,7 @@ all="false"
 local_dir=""
 dry_run="false"
 skip_checksums="false"
+version=""
 config_file="$REPO_ROOT/config.yaml"
 output_dir_override=""
 
@@ -59,12 +62,18 @@ while [ $# -gt 0 ]; do
     --output-dir) output_dir_override="${2:?--output-dir 需要值}"; shift 2 ;;
     --dry-run) dry_run="true"; shift ;;
     --skip-checksums) skip_checksums="true"; shift ;;
-    -h | --help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --version) version="${2:?--version 需要值}"; shift 2 ;;
+    -h | --help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "未知选项: $1" ;;
     # 组件名允许出现在任意位置：shim 会把 --section 放在参数序列最前面
     *) components+=("$1"); shift ;;
   esac
 done
+
+# --version 要按维护线收窄，全段覆盖会把同一版本号套到不相干组件上
+if [ -n "$version" ] && [ "$all" = "true" ]; then
+  die "--version 不能与 --all 一起使用"
+fi
 
 [ -f "$config_file" ] || die "找不到配置文件: $config_file"
 
@@ -117,6 +126,9 @@ fi
 
 resolve_args=(--config "$config_file" --section "$section")
 for c in "${components[@]}"; do resolve_args+=(--component "$c"); done
+if [ -n "$version" ]; then
+  resolve_args+=(--version "$version")
+fi
 if [ -n "$local_dir" ]; then
   [ -d "$local_dir" ] || die "--local 目录不存在: $local_dir"
   resolve_args+=(--local "$local_dir")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 镜像 RabbitMQ generic-unix tar.xz（rabbitmq-server-4.2）到 OSS。
-# 由 .github/workflows/rabbitmq-server-4.2.yml 或 middleware.sh --all 调用。
+# 由 .github/workflows/rabbitmq-server.yml（version 输入）或 middleware.sh --all 调用。
 # 具体逻辑与参数见 scripts/middleware.sh。
 set -euo pipefail
 

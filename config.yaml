@@ -332,9 +332,10 @@ middleware:
       # BEAM 虚拟机字节码，generic-unix 包不分架构，single。运行依赖目标机 Erlang
       # （本仓库 packages.erlang 自编译提供）。GitHub release 只有 GPG .asc 签名，
       # 没有哈希校验文件：走「告警 + 自算 sha256」路径（grafana 有 API sha256，不在此列）。
+      # tag 用 {version} 模板：rabbitmq-server.yml 的 version 输入覆盖版本时跟着推导
       repo: "rabbitmq/rabbitmq-server"
       version: "4.4.1"
-      tag: "v4.4.1"
+      tag: "v{version}"
       single: true
       assets:
         default: "rabbitmq-server-generic-unix-{version}.tar.xz"
@@ -344,7 +345,7 @@ middleware:
     rabbitmq-server-4.2:
       repo: "rabbitmq/rabbitmq-server"
       version: "4.2.9"
-      tag: "v4.2.9"
+      tag: "v{version}"
       single: true
       assets:
         default: "rabbitmq-server-generic-unix-{version}.tar.xz"
@@ -352,7 +353,7 @@ middleware:
     rabbitmq-server-3.13:
       repo: "rabbitmq/rabbitmq-server"
       version: "3.13.7"
-      tag: "v3.13.7"
+      tag: "v{version}"
       single: true
       assets:
         default: "rabbitmq-server-generic-unix-{version}.tar.xz"

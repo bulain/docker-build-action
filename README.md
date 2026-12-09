@@ -107,6 +107,8 @@ GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例�
   归一化后按 expected_hash 强校验（Maven 的单行裸 sha512 走同一通道）；rabbitmq 的 GitHub release
   只有 GPG 签名、无哈希文件，告警后自算 sha256。自制 minimal 产物统一只附自算 sha256 侧车。
 - 触发：全部仅手动 `workflow_dispatch`；单组件 workflow 只跑该组件，`middleware.yml` 全量重跑，均可勾选 `force`。
+  RabbitMQ 三条主线共用一个 `rabbitmq-server.yml`：`version` 输入填版本号（如 `4.2.10`）只镜像该版本，
+  须与 config.yaml 某条主线同 major.minor；留空镜像三条主线。
 - OSS 路径：`oss://{bucket}/{prefix}/{filename}` + 同名 `.sha256`；默认前缀 `linux`，与其他通道同层。
 - 本地验证：`scripts/<name>.sh --local <dir>` 从目录读取上游资产与同名官方校验文件，
   结果写到 `out/middleware/packages/`，不联网、不上传。

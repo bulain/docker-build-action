@@ -16,6 +16,14 @@ DRY_RUN_CASES = [
     ("middleware", ["scripts/middleware.sh", "--all", "--dry-run"]),
     ("jdk", ["scripts/jdk.sh", "--all", "--dry-run"]),
     ("upstream-percona", ["scripts/upstream-percona.sh", "--dry-run"]),
+    (
+        "middleware-version",
+        [
+            "scripts/mirror.sh", "--section", "middleware",
+            "rabbitmq-server", "rabbitmq-server-4.2", "rabbitmq-server-3.13",
+            "--version", "4.2.10", "--dry-run",
+        ],
+    ),
 ]
 
 
@@ -30,6 +38,20 @@ def test_dry_run_resolves_full_config(name, cmd):
         check=True,
         stdout=subprocess.DEVNULL,
     )
+
+
+def test_version_override_rejects_all_components():
+    env = dict(os.environ, PYTHON=sys.executable)
+    proc = subprocess.run(
+        ["bash", "scripts/mirror.sh", "--section", "middleware", "--all",
+         "--version", "4.2.10", "--dry-run"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "--all" in proc.stderr
 
 
 def test_every_package_generates_a_matrix():

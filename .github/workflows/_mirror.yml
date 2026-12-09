@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ""
+      version:
+        description: "覆盖组件版本（须与某条已配置主线同 major.minor）；需显式 components"
+        required: false
+        type: string
+        default: ""
       force:
         description: "覆盖 OSS 上已存在的产物"
         required: false
@@ -44,6 +49,7 @@ jobs:
         env:
           SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           # 段名决定 config.yaml 取值与输出通道，组件名会拼成 scripts/<name>.sh，都只接受白名单
@@ -58,6 +64,11 @@ jobs:
               *) echo "未知组件: $c（可选: $allowed）" >&2; exit 1 ;;
             esac
           done
+          # --version 要在给定候选里按维护线收窄，整段覆盖会把版本套到不相干组件上
+          if [ -n "$VERSION" ] && [ -z "$COMPONENTS" ]; then
+            echo "version 输入需要显式 components，不能对整段做版本覆盖" >&2
+            exit 1
+          fi
 
       - name: 安装 minimal 自制依赖
         # 仅 MySQL 需要自制 minimal；其他组件原样镜像，无需 strip / xz 工具
@@ -73,12 +84,17 @@ jobs:
         env:
           SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          args=(--dry-run)
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
           if [ -z "$COMPONENTS" ]; then
-            scripts/mirror.sh --section "$SECTION" --all --dry-run
+            scripts/mirror.sh --section "$SECTION" --all "${args[@]}"
           else
-            for c in $COMPONENTS; do scripts/mirror.sh --section "$SECTION" "$c" --dry-run; done
+            # 一次调用交给驱动：--version 要在整个候选集合里按维护线收窄
+            read -r -a comps <<< "$COMPONENTS"
+            scripts/mirror.sh --section "$SECTION" "${comps[@]}" "${args[@]}"
           fi
 
       - name: 下载、校验并上传
@@ -92,10 +108,14 @@ jobs:
           FORCE: ${{ inputs.force }}
           SECTION: ${{ inputs.section }}
           COMPONENTS: ${{ inputs.components }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          args=()
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
           if [ -z "$COMPONENTS" ]; then
-            scripts/mirror.sh --section "$SECTION" --all
+            scripts/mirror.sh --section "$SECTION" --all "${args[@]}"
           else
-            for c in $COMPONENTS; do scripts/mirror.sh --section "$SECTION" "$c"; done
+            read -r -a comps <<< "$COMPONENTS"
+            scripts/mirror.sh --section "$SECTION" "${comps[@]}" "${args[@]}"
           fi

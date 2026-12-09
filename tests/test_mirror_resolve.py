@@ -45,6 +45,88 @@ def test_parse_bare_hash_single_line_and_gpg_grouped():
     assert mr.parse_bare_hash("file.zip: AB12 CD34\nEF56\n") == "ab12cd34ef56"
 
 
+def test_resolve_tag_expands_only_version_placeholder():
+    assert mr.resolve_tag({"tag": "v{version}"}, "4.2.10") == "v4.2.10"
+    # 固定 tag（pgsty 的 RELEASE.<ISO>）原样返回；无 tag 时等于版本
+    assert (
+        mr.resolve_tag({"tag": "RELEASE.2026-11-12T00-00-00Z"}, "1.0")
+        == "RELEASE.2026-11-12T00-00-00Z"
+    )
+    assert mr.resolve_tag({}, "4.2.10") == "4.2.10"
+
+
+def _run_resolver(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(RESOLVER), "--config", str(CONFIG), *args],
+        text=True,
+        capture_output=True,
+        cwd=str(REPO_ROOT),
+    )
+
+
+def test_version_override_narrows_to_maintenance_line():
+    proc = _run_resolver(
+        "--section",
+        "middleware",
+        "--component",
+        "rabbitmq-server",
+        "--component",
+        "rabbitmq-server-4.2",
+        "--component",
+        "rabbitmq-server-3.13",
+        "--version",
+        "4.2.10",
+        "--dry-run",
+    )
+    assert proc.returncode == 0, proc.stderr
+    # 只命中 4.2 主线：版本与资产名都按覆盖值展开，其余两条主线不在清单里
+    assert proc.stdout.startswith(
+        "rabbitmq-server-4.2\t4.2.10\t-\trabbitmq-server-generic-unix-4.2.10.tar.xz"
+    )
+    assert "rabbitmq-server\t4.2.10" not in proc.stdout
+    assert "rabbitmq-server-3.13\t4.2.10" not in proc.stdout
+
+
+def test_version_override_rejects_unconfigured_line():
+    proc = _run_resolver(
+        "--section",
+        "middleware",
+        "--component",
+        "rabbitmq-server",
+        "--version",
+        "9.9.9",
+        "--dry-run",
+    )
+    assert proc.returncode != 0
+    assert "维护线" in proc.stderr
+
+
+def test_version_override_rejects_fixed_tag(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "middleware:\n"
+        "  components:\n"
+        "    rabbitmq-server-4.2:\n"
+        "      repo: rabbitmq/rabbitmq-server\n"
+        "      version: '4.2.9'\n"
+        "      tag: 'v4.2.9'\n"
+        "      single: true\n"
+        "      assets:\n"
+        "        default: 'rabbitmq-server-generic-unix-{version}.tar.xz'\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(RESOLVER), "--config", str(cfg),
+         "--section", "middleware", "--component", "rabbitmq-server-4.2",
+         "--version", "4.2.10", "--dry-run"],
+        text=True,
+        capture_output=True,
+        cwd=str(REPO_ROOT),
+    )
+    assert proc.returncode != 0
+    assert "占位符" in proc.stderr
+
+
 def test_single_component_uses_default_asset():
     comp = {
         "version": "4.4.1",
