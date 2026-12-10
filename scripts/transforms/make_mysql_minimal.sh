@@ -108,8 +108,10 @@ for src in "$@"; do
   echo "    解压到隔离临时目录: $work"
   tar -xf "$src" -C "$work"
 
-  # 完整包顶层恰有一个 mysql-<ver>-... 目录
-  root="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  # 完整包顶层恰有一个 mysql-<ver>-... 目录。
+  # -print -quit 取首个即停：head 提前退出会在 pipefail 下给 find 送 SIGPIPE，
+  # 顶层异常时反而吞掉后面的明确报错
+  root="$(find "$work" -mindepth 1 -maxdepth 1 -type d -print -quit)"
   if [[ -z "$root" || "$(find "$work" -mindepth 1 -maxdepth 1 | wc -l)" -ne 1 ]]; then
     echo "[失败] 包顶层结构异常（应有且仅有一个根目录）: $base" >&2
     exit 1
@@ -167,7 +169,10 @@ for src in "$@"; do
     if [[ "$chk_machine" != "$machine" ]]; then
       rm -f "$tmp_dst" "$chk"; echo "[失败] 产物 mysqld 机器类型异常: '$chk_machine'" >&2; exit 1
     fi
-    if readelf -S "$chk" 2>/dev/null | grep -q '\.symtab'; then
+    # 先落变量再 grep：grep -q 命中即退出，若直接接在 readelf 后面，
+    # readelf 可能收到 SIGPIPE 让 pipefail 把「有 .symtab」判成假
+    sections="$(readelf -S "$chk" 2>/dev/null || true)"
+    if grep -q '\.symtab' <<<"$sections"; then
       rm -f "$tmp_dst" "$chk"; echo "[失败] mysqld 仍含 .symtab（strip 未生效）" >&2; exit 1
     fi
     rm -f "$chk"
