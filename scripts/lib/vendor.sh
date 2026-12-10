@@ -128,12 +128,15 @@ build_zlib_static() {
 # nginx/OpenResty 的 make 会自行编译 --with-zlib 指定的目录；zlib-ng 必须先用
 # --zlib-compat 预编译出 libz.a。调用点须在 configure 之后、make 之前，保证
 # libz.a 比 objs/Makefile 新，不触发 distclean 重建。经典 zlib 无需预编译。
+# 子 shell 里切目录：调用方紧接着要在自己的源码目录跑 make，cwd 不能外泄。
 prebuild_zlib_ng() {
   [ "${VENDOR_ZLIB_PACKAGE}" = "zlib-ng" ] || return 0
   local dir="$1"
-  cd "$dir"
-  CFLAGS="-fPIC" ./configure --zlib-compat
-  make -j"$(nproc_jobs)" libz.a
+  (
+    cd "$dir"
+    CFLAGS="-fPIC" ./configure --zlib-compat
+    make -j"$(nproc_jobs)" libz.a
+  )
 }
 
 # ---- python 全档位自带依赖 ----

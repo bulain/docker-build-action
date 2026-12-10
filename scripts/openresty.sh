@@ -55,7 +55,8 @@ make install
 
 NGINX_BIN="$PKG_PREFIX/nginx/sbin/nginx"
 verify_static_embed "$NGINX_BIN" openresty
-"$NGINX_BIN" -V 2>&1 | head -n 3 >&2 || true
+# sed 读完全部输入，避免 head 提前退出在 pipefail 下触发 SIGPIPE；-V 失败即中止
+"$NGINX_BIN" -V 2>&1 | sed -n '1,3p' >&2
 
 # 归档内不带 data/ 这层（条目为 <pkg>/...），解压到 /data 即落回原前缀
 package_install_dir "$PKG_PREFIX" "$OUTPUT_DIR" "$(dirname "$PKG_PREFIX")"

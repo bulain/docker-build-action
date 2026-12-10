@@ -161,7 +161,10 @@ extract_source() {
 # 校验二进制未动态依赖本应静态植入的库。判定依据是 readelf 的 NEEDED 项。
 verify_static_embed() {
   local bin="$1" name="$2" needed
-  needed=$(readelf -d "$bin" | grep -E '\(NEEDED\)' || true)
+  # readelf 自身失败（文件缺失/不是 ELF）必须显式失败：吞掉 stderr 再 grep
+  # 空输出会得到「无 NEEDED、校验通过」，把缺产物放行到打包
+  needed=$(readelf -d "$bin") || die "${name} 二进制不存在或无法读取: ${bin}"
+  needed=$(printf '%s\n' "$needed" | grep -E '\(NEEDED\)' || true)
   if printf '%s\n' "$needed" | grep -E 'lib(ssl|crypto|pcre2?(-[0-9]+)?|z|crypt)\.so' >/dev/null; then
     printf '%s\n' "$needed" >&2
     die "${name} 仍动态依赖应静态植入的库"
