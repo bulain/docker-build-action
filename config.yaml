@@ -93,8 +93,8 @@ monitoring:
   components:
     alertmanager:
       repo: "prometheus/alertmanager"
-      # prometheus 的资产版本不带 v（tag 是 v0.35.0），这里也按这个格式写
-      version: "0.35.0"
+      # prometheus 的资产版本不带 v（tag 是 v0.35.1），这里也按这个格式写
+      version: "0.35.1"
       # tag 用 {version} 模板：version 输入覆盖版本时跟着推导
       tag: "v{version}"
       assets:
@@ -120,7 +120,7 @@ monitoring:
       # urls/source_assets 用上游原名（下载与 SHA256SUMS 校验按它匹配），
       # assets 给带版本的 OSS 产物名。上游发 zip，压缩类型原样保留
       catalog: "direct"
-      version: "1.22.0"
+      version: "1.22.1"
       tag: "v{version}"
       assets:
         amd64: "alloy-{version}.linux-amd64.zip"
@@ -137,14 +137,14 @@ monitoring:
     grafana:
       # release 资产里没有 Linux tar.gz，走 grafana.com 的版本 API 取包清单
       catalog: "grafana"
-      version: "13.3.1"
+      version: "13.4.0"
       assets:
         amd64: "grafana-{version}.linux-amd64.tar.gz"
         arm64: "grafana-{version}.linux-arm64.tar.gz"
 
     victoria-metrics:
       repo: "VictoriaMetrics/VictoriaMetrics"
-      version: "v1.156.0"
+      version: "v1.158.0"
       assets:
         amd64: "victoria-metrics-linux-amd64-{version}.tar.gz"
         arm64: "victoria-metrics-linux-arm64-{version}.tar.gz"
@@ -152,21 +152,21 @@ monitoring:
     victoria-logs:
       # VictoriaLogs 自 2025 年起独立发版，主版本号 1.x，与 VictoriaMetrics 不对齐
       repo: "VictoriaMetrics/VictoriaLogs"
-      version: "v1.54.0"
+      version: "v1.56.0"
       assets:
         amd64: "victoria-logs-linux-amd64-{version}.tar.gz"
         arm64: "victoria-logs-linux-arm64-{version}.tar.gz"
 
     vmutils:
       repo: "VictoriaMetrics/VictoriaMetrics"
-      version: "v1.156.0"
+      version: "v1.158.0"
       assets:
         amd64: "vmutils-linux-amd64-{version}.tar.gz"
         arm64: "vmutils-linux-arm64-{version}.tar.gz"
 
     vlutils:
       repo: "VictoriaMetrics/VictoriaLogs"
-      version: "v1.54.0"
+      version: "v1.56.0"
       assets:
         amd64: "vlutils-linux-amd64-{version}.tar.gz"
         arm64: "vlutils-linux-arm64-{version}.tar.gz"
@@ -174,14 +174,14 @@ monitoring:
     victoriametrics-metrics-datasource:
       # Grafana 数据源插件：前端 zip，只有一份，不按架构区分
       repo: "VictoriaMetrics/victoriametrics-datasource"
-      version: "v1.0.1"
+      version: "v1.0.3"
       single: true
       assets:
         default: "victoriametrics-metrics-datasource-{version}.zip"
 
     victoriametrics-logs-datasource:
       repo: "VictoriaMetrics/victorialogs-datasource"
-      version: "v0.34.0"
+      version: "v0.36.1"
       single: true
       assets:
         default: "victoriametrics-logs-datasource-{version}.zip"
@@ -190,7 +190,7 @@ monitoring:
     sql-exporter:
       repo: "burningalchemist/sql_exporter"
       # tag 与版本同名且不带 v
-      version: "0.24.14"
+      version: "0.25.0"
       assets:
         amd64: "sql_exporter-{version}.linux-amd64.tar.gz"
         arm64: "sql_exporter-{version}.linux-arm64.tar.gz"
@@ -200,7 +200,7 @@ monitoring:
     nginx-prometheus-exporter:
       # 仓库已改名重定向，API 会自动跟随；资产名用下划线且版本号不带 v
       repo: "nginxinc/nginx-prometheus-exporter"
-      version: "1.5.3"
+      version: "1.5.4"
       tag: "v{version}"
       assets:
         amd64: "nginx-prometheus-exporter_{version}_linux_amd64.tar.gz"
@@ -245,7 +245,7 @@ monitoring:
     aliyun-ossutil:
       # 阿里云 ossutil v2 官方 CDN，zip 原件；CDN 不提供校验文件，自算 sha256 边车
       catalog: "direct"
-      version: "2.4.0"
+      version: "2.4.1"
       assets:
         amd64: "ossutil-{version}-linux-amd64.zip"
         arm64: "ossutil-{version}-linux-arm64.zip"
@@ -282,10 +282,10 @@ middleware:
   components:
     silo:
       # SILO：Pigsty 维护的 MinIO 发行线（pgsty/silo）。release tag 是 RELEASE.<ISO>，
-      # 资产名用紧凑包版本 20261112000000.0.0，两个版本串必须分别声明
+      # 资产名用紧凑包版本 20261207070000.0.0，两个版本串必须分别声明
       repo: "pgsty/silo"
-      version: "20261112000000.0.0"
-      tag: "RELEASE.2026-11-12T00-00-00Z"
+      version: "20261207070000.0.0"
+      tag: "RELEASE.2026-12-07T07-00-00Z"
       assets:
         amd64: "silo_{version}_linux_amd64.tar.gz"
         arm64: "silo_{version}_linux_arm64.tar.gz"
@@ -295,8 +295,8 @@ middleware:
     mcli:
       # SILO 配套 S3 客户端（pgsty/mc），版本节奏与 silo 对齐；装到目标机后二进制名 mcli
       repo: "pgsty/mc"
-      version: "20261112000000.0.0"
-      tag: "RELEASE.2026-11-12T00-00-00Z"
+      version: "20261207070000.0.0"
+      tag: "RELEASE.2026-12-07T07-00-00Z"
       assets:
         amd64: "mcli_{version}_linux_amd64.tar.gz"
         arm64: "mcli_{version}_linux_arm64.tar.gz"
@@ -363,7 +363,7 @@ middleware:
       # （MD5 (file) = <hash>），没有 sha256；驱动按 algorithm: md5 走 md5sum 强校验，
       # 我们自己的 .sha256 侧车仍照常生成上传。
       repo: "alibaba/nacos"
-      version: "3.3.0"
+      version: "3.3.1"
       single: true
       assets:
         default: "nacos-server-{version}.tar.gz"
@@ -372,7 +372,7 @@ middleware:
         algorithm: "md5"
 
     # 旧维护主线并行保留：一组件一版本（ADR 0005），按 major.minor 拆独立组件，
-    # 产物名自带版本号，与 3.3.0 在 OSS 上共存不冲突；BSD 格式 md5 强校验同 nacos-server
+    # 产物名自带版本号，与 3.3.1 在 OSS 上共存不冲突；BSD 格式 md5 强校验同 nacos-server
     nacos-server-3.2:
       repo: "alibaba/nacos"
       version: "3.2.4"
@@ -577,7 +577,7 @@ vendor:
 packages:
   nginx:
     enabled: true
-    version: "1.30.8"
+    version: "1.30.9"
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/nginx"
@@ -653,7 +653,7 @@ packages:
 
   valkey:
     enabled: true
-    version: "9.1.4"
+    version: "9.2.2"
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/redis"   # 与现网 Redis 部署目录保持一致
@@ -667,7 +667,7 @@ packages:
 
   redis:
     enabled: true
-    version: "8.10.3"
+    version: "8.12.2"
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/redis"   # 与现网 Redis 部署目录保持一致
@@ -698,7 +698,7 @@ packages:
 
   haproxy:
     enabled: true
-    version: "3.4.7"
+    version: "3.4.9"
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/haproxy"
@@ -750,7 +750,7 @@ packages:
 
   erlang:
     enabled: true
-    version: "27.3.4.19"
+    version: "27.3.4.21"
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/erlang"

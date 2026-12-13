@@ -5,7 +5,7 @@ inputs:
   version:
     description: ossutil 版本
     required: false
-    default: "2.4.0"
+    default: "2.4.1"
 
 runs:
   using: composite

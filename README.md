@@ -38,7 +38,7 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。python 当前版本 `3.13.18`，
 覆盖 el7–el10；全档位自带 runtime 依赖（见「已知限制」）。
 
-erlang 当前版本 `27.3.4.19`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。el7 的 OpenSSL 1.0.2 缺少 OTP crypto 需要的 1.1+ API，构建时会自编译 `vendor.openssl`（1.1.1w）共享库并装到 `/data/erlang` 下。
+erlang 当前版本 `27.3.4.21`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。el7 的 OpenSSL 1.0.2 缺少 OTP crypto 需要的 1.1+ API，构建时会自编译 `vendor.openssl`（1.1.1w）共享库并装到 `/data/erlang` 下。
 
 ## 上游原件镜像（Percona）
 
@@ -96,9 +96,9 @@ SILO / mcli（pgsty 的 MinIO 发行线）、RustFS 服务端 / RustFS CLI、Rab
 GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例外，产物统一为自制/官方 minimal 包。
 
 - 配置：`config.yaml` 的 `middleware` 段，每个组件在 `components` 下一条；脚本入口为 `scripts/middleware.sh <name>`。
-- 当前镜像：silo / mcli `20261112000000.0.0`，rustfs `1.0.7`（gnu zip），rustfs-cli `0.1.37`（gnu tar.gz），
+- 当前镜像：silo / mcli `20261207070000.0.0`，rustfs `1.0.7`（gnu zip），rustfs-cli `0.1.37`（gnu tar.gz），
   rabbitmq-server 三条维护主线 `4.4.1` / `4.2.9`（组件 rabbitmq-server-4.2）/ `3.13.7`（组件 rabbitmq-server-3.13，
-  均 generic-unix 单包，一组件一版本），nacos 三条维护主线 `3.3.0` / `3.2.4`（nacos-server-3.2）/
+  均 generic-unix 单包，一组件一版本），nacos 三条维护主线 `3.3.1` / `3.2.4`（nacos-server-3.2）/
   `2.5.5`（nacos-server-2.5，均单包），rocketmq `5.5.1`（archive.apache.org 直链，bin-release zip 单包），
   mysql `8.0.46 / 8.4.13 / 9.7.4`（均 glibc2.28，3 版本 × 2 架构共 6 个 minimal 包），
   nexus `3.98.1-01`（Sonatype NXRM，3.98 起分 `linux-x86_64` / `linux-aarch_64` 双架构包）。
