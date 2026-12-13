@@ -101,7 +101,7 @@ GitHub 系组件保持上游文件名与压缩类型原样搬运；MySQL 是例�
   均 generic-unix 单包，一组件一版本），nacos 三条维护主线 `3.3.1` / `3.2.4`（nacos-server-3.2）/
   `2.5.5`（nacos-server-2.5，均单包），rocketmq `5.5.1`（archive.apache.org 直链，bin-release zip 单包），
   mysql `8.0.46 / 8.4.13 / 9.7.4`（均 glibc2.28，3 版本 × 2 架构共 6 个 minimal 包），
-  nexus `3.98.1-01`（Sonatype NXRM，3.98 起分 `linux-x86_64` / `linux-aarch_64` 双架构包）。
+  nexus `3.99.2-01`（Sonatype NXRM，3.98 起分 `linux-x86_64` / `linux-aarch_64` 双架构包）。
 - MySQL 特殊处理：MD5 内嵌在 dev.mysql.com 下载页（无独立校验文件），resolver 抓页面解析；
   x86_64 的 8.4/9.7 直接用上游官方 minimal，其余 4 个 full 包由 `scripts/transforms/make_mysql_minimal.sh`
   自制（删 `mysqld-debug` 与 debug 插件，保留空目录，并对 ELF `--strip-unneeded`，arm64 用交叉 strip）。
