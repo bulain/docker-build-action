@@ -38,7 +38,7 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。python 当前版本 `3.13.18`，
 覆盖 el7–el10；全档位自带 runtime 依赖（见「已知限制」）。
 
-erlang 当前版本 `27.3.4.21`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。el7 的 OpenSSL 1.0.2 缺少 OTP crypto 需要的 1.1+ API，构建时会自编译 `vendor.openssl`（1.1.1w）共享库并装到 `/data/erlang` 下。
+erlang 当前版本 `27.3.4.21`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。全档位静态植入 `vendor.openssl`（el8 用 3.0.22、el9/el10 用 3.5.9、el7 用 1.1.1w）编进 `crypto.so`（`--disable-dynamic-ssl-lib`），并静态植入 `vendor.ncurses` 的 `libtinfo.a` 保留 termcap；el8+ 另静态链接 `libstdc++`/`libgcc_s`（`libstdc++-static`），zlib 用 OTP 内置源码（`--enable-builtin-zlib`）。构建产物除 glibc 系外不再依赖目标机系统库。
 
 ## 上游原件镜像（Percona）
 

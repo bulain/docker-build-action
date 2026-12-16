@@ -100,6 +100,36 @@ build_openssl_static() {
   make install_sw
 }
 
+# build_openssl_static_pic <源码目录> <安装前缀>
+# 静态 OpenSSL（仅 .a）安装到指定前缀，带 -fPIC：供 Erlang crypto NIF 这类
+# 被静态链接进共享库（crypto.so）的场景使用（no-shared 不会自动加 shared_cflag）。
+build_openssl_static_pic() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  ./config --prefix="$prefix" --libdir=lib no-shared no-tests -fPIC
+  make -j"$(nproc_jobs)"
+  make install_sw
+}
+
+# build_ncurses_static <源码目录> <安装前缀>
+# 静态 libtinfo/libncurses（仅 .a，带 -fPIC）+ curses.h/term.h，供 Erlang erts
+# （prim_tty）静态链接 termcap：保留交互终端能力，同时去掉对目标机 libtinfo
+# soname（.so.5/.so.6）的依赖。
+# CFLAGS 必须显式 -fPIC：ncurses configure 没有 --with-pic，默认静态库非 PIC，
+# 链接进 PIE 可执行文件或共享库会报 R_X86_64_PC32 relocation 错误。
+# --disable-widec：OTP 的 termcap 探测只尝试 tinfo/ncurses 等窄库名，且只需
+# tgetent/tgetstr/tgoto/tputs 等窄接口；widec 会改名 libtinfow/libncursesw 导致探测不到。
+build_ncurses_static() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CFLAGS="-O2 -fPIC" ./configure --prefix="$prefix" \
+    --without-shared --disable-widec \
+    --without-debug --without-ada --without-manpages --without-progs \
+    --with-termlib
+  make -j"$(nproc_jobs)"
+  make install
+}
+
 # build_pcre2_static <pcre2 源码目录>
 # 静态 PCRE2 + JIT；HAProxy 的 USE_STATIC_PCRE2 用 pcre2-config 取 -Wl,-Bstatic 链接方式。
 build_pcre2_static() {

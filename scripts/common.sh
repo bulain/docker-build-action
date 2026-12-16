@@ -158,14 +158,20 @@ extract_source() {
   tar -xf "$archive" -C "$dest"
 }
 
+# verify_static_embed <bin> <name> [extra_regex]
 # 校验二进制未动态依赖本应静态植入的库。判定依据是 readelf 的 NEEDED 项。
+# extra_regex：调用方额外的库名正则片段（追加到默认的被禁库列表）。
 verify_static_embed() {
-  local bin="$1" name="$2" needed
+  local bin="$1" name="$2" extra="${3:-}" needed pattern
   # readelf 自身失败（文件缺失/不是 ELF）必须显式失败：吞掉 stderr 再 grep
   # 空输出会得到「无 NEEDED、校验通过」，把缺产物放行到打包
   needed=$(readelf -d "$bin") || die "${name} 二进制不存在或无法读取: ${bin}"
   needed=$(printf '%s\n' "$needed" | grep -E '\(NEEDED\)' || true)
-  if printf '%s\n' "$needed" | grep -E 'lib(ssl|crypto|pcre2?(-[0-9]+)?|z|crypt)\.so' >/dev/null; then
+  pattern='lib(ssl|crypto|pcre2?(-[0-9]+)?|z|crypt)\.so'
+  if [ -n "$extra" ]; then
+    pattern="lib(ssl|crypto|pcre2?(-[0-9]+)?|z|crypt|${extra})\.so"
+  fi
+  if printf '%s\n' "$needed" | grep -E "$pattern" >/dev/null; then
     printf '%s\n' "$needed" >&2
     die "${name} 仍动态依赖应静态植入的库"
   fi
