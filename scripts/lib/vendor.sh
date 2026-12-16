@@ -127,7 +127,9 @@ build_ncurses_static() {
     --without-debug --without-ada --without-manpages --without-progs \
     --with-termlib
   make -j"$(nproc_jobs)"
-  make install
+  # 只安装库和头文件，跳过 install.data：--without-progs 会退回用系统自带 tic，
+  # el7 的 tic 5.9 无法生成 ncurses 6.6 的 terminfo；Erlang 链接也不需要 terminfo 数据库。
+  make install.libs
 }
 
 # build_pcre2_static <pcre2 源码目录>
