@@ -551,7 +551,7 @@ vendor:
     # （3.54.1 写作 3540100）；下载路径带发布年份，升级时年份与版本一起改。
     version: "3540100"
     url: "https://www.sqlite.org/2026/sqlite-autoconf-{version}.tar.gz"
-  # 以下 5 个仅供 python 全档位自带，目标机除 glibc 外无需预装对应 runtime 库。
+  # 以下 5 个供 python 全档位自带（bzip2 亦供 pgbackrest），目标机除 glibc 外无需预装对应 runtime 库。
   # bzip2 / xz / readline 的共享库装进 <前缀>/lib + rpath；libffi 编译成静态库
   # 链接进 _ctypes（soname 随发行版变，动态链接在目标机上会加载失败）。
   bzip2:
@@ -573,6 +573,26 @@ vendor:
     # 且优先 ncursesw
     version: "6.6"
     url: "https://ftp.gnu.org/gnu/ncurses/ncurses-{version}.tar.gz"
+  # 以下 5 个仅供 pgbackrest 全档位自带（openssl / zlib / bzip2 复用上面几项），
+  # 全部编成共享库装进 /data/pgbackrest/lib 并由 rpath 指回，目标机只需 glibc。
+  lz4:
+    version: "1.11.1"
+    url: "https://github.com/lz4/lz4/releases/download/v{version}/lz4-{version}.tar.gz"
+  zstd:
+    version: "1.6.0"
+    url: "https://github.com/facebook/zstd/releases/download/v{version}/zstd-{version}.tar.gz"
+  libxml2:
+    # 2.15.4 仍带 autotools（el7/el8 的 python3 是 3.6，跑不了 libxml2 要求的 meson >= 0.61）
+    version: "2.15.4"
+    url: "https://download.gnome.org/sources/libxml2/2.15/libxml2-{version}.tar.xz"
+  libssh2:
+    version: "1.11.1"
+    url: "https://github.com/libssh2/libssh2/releases/download/libssh2-{version}/libssh2-{version}.tar.gz"
+  libpq:
+    # 只构建 PostgreSQL 的 src/interfaces/libpq（libpq.so.5 + 头文件 + libpq.pc），
+    # 版本与 postgresql 包保持一致
+    version: "17.12"
+    url: "https://ftp.postgresql.org/pub/source/v{version}/postgresql-{version}.tar.gz"
 
 packages:
   nginx:
@@ -702,6 +722,7 @@ packages:
     os: [el7, el8, el9, el10]
     arches: [amd64, arm64]
     install_prefix: "/data/pgbackrest"
+    # 运行时依赖全部从源码编进 /data/pgbackrest/lib（rpath 指回），目标机只需 glibc。
     # 2.54 起改用 Meson + Ninja 构建；release tag 带斜杠（release/2.60.2），
     # 下载 URL 沿用 GitHub release 原路径
     source_url: "https://github.com/pgbackrest/pgbackrest/releases/download/release/{version}/pgbackrest-{version}.tar.gz"

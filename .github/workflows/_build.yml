@@ -122,6 +122,16 @@ jobs:
           VENDOR_READLINE_URL=${{ matrix.vendor_readline_url }}
           VENDOR_NCURSES=${{ matrix.vendor_ncurses }}
           VENDOR_NCURSES_URL=${{ matrix.vendor_ncurses_url }}
+          VENDOR_LZ4=${{ matrix.vendor_lz4 }}
+          VENDOR_LZ4_URL=${{ matrix.vendor_lz4_url }}
+          VENDOR_ZSTD=${{ matrix.vendor_zstd }}
+          VENDOR_ZSTD_URL=${{ matrix.vendor_zstd_url }}
+          VENDOR_LIBXML2=${{ matrix.vendor_libxml2 }}
+          VENDOR_LIBXML2_URL=${{ matrix.vendor_libxml2_url }}
+          VENDOR_LIBSSH2=${{ matrix.vendor_libssh2 }}
+          VENDOR_LIBSSH2_URL=${{ matrix.vendor_libssh2_url }}
+          VENDOR_LIBPQ=${{ matrix.vendor_libpq }}
+          VENDOR_LIBPQ_URL=${{ matrix.vendor_libpq_url }}
           EL7_VAULT_BASE=${{ matrix.el7_vault_base }}
           OSS_PREFIX=${{ matrix.oss_prefix }}
           EOF

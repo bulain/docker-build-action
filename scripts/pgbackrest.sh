@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 在目标档位容器内编译 pgBackRest 并打包。
+# 运行时依赖全部从源码编进前缀（/data/pgbackrest/lib + rpath），目标机除 glibc 外无需预装。
 # 依赖 config.yaml 经 gen_matrix.py 解析后通过环境变量注入，见 .github/workflows/_build.yml。
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -14,13 +15,14 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${SOURCE_DIR_NAME:?缺少 SOURCE_DIR_NAME}"
 : "${PKG_PREFIX:?缺少 PKG_PREFIX}"
 : "${OUTPUT_DIR:?缺少 OUTPUT_DIR}"
-: "${VENDOR_OPENSSL:?缺少 VENDOR_OPENSSL}"
-: "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
+vendor_require_pgbackrest_env
 
 SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
 
 configure_repos
+# 构建工具：meson/ninja 用 python3 运行/自举；OpenSSL configure 需要 perl。
+# 各依赖均为发布包自带 configure/Makefile，不需要 autotools。
 install_packages gcc gcc-c++ make tar gzip xz ca-certificates perl python3
 if [ "${TARGET_OS}" = "el7" ]; then
   install_packages pkgconfig
@@ -30,19 +32,6 @@ if [ "${TARGET_OS}" = "el7" ]; then
 else
   install_packages pkgconf-pkg-config
 fi
-
-# 必需编译依赖：libpq / libxml2 / liblz4 / zlib / bzip2。
-# libzstd / libssh2 / libsystemd 为可选，devel 包缺失时 Meson 的 auto 探测会自动关闭。
-if [ "${TARGET_OS}" = "el7" ]; then
-  install_packages zlib-devel bzip2-devel libxml2-devel lz4-devel postgresql-devel
-else
-  install_packages zlib-devel bzip2-devel libxml2-devel lz4-devel libpq-devel
-fi
-for opt_pkg in libzstd-devel libssh2-devel systemd-devel; do
-  if ! install_packages "$opt_pkg" >/dev/null 2>&1; then
-    log "可选依赖 ${opt_pkg} 不可安装，对应功能将自动关闭"
-  fi
-done
 ensure_curl
 
 cd "$SOURCE_ROOT"
@@ -74,63 +63,93 @@ extract_source "ninja-${NINJA_VERSION}.tar.gz" "$SOURCE_ROOT"
 )
 ninja --version >&2
 
-# 全档位 vendored OpenSSL 共享库装进前缀（rpath 指回）：
-# el7 系统 OpenSSL 1.0.2 不满足 pgBackRest 的 >=1.1.1 依赖。
-fetch_source "$VENDOR_OPENSSL_URL" "openssl-${VENDOR_OPENSSL}.tar.gz" openssl
-extract_source "openssl-${VENDOR_OPENSSL}.tar.gz" "$SOURCE_ROOT"
-build_openssl_shared_python "$SOURCE_ROOT/openssl-${VENDOR_OPENSSL}" "$PKG_PREFIX"
-
 fetch_source "$SOURCE_URL" "$PKG-$PKG_VERSION.tar.gz" "$PKG"
 extract_source "$PKG-$PKG_VERSION.tar.gz" "$SOURCE_ROOT"
 
-BUILD_DIR="$SOURCE_ROOT/build-$PKG"
+# 依赖全部编进前缀：构建期靠 CPPFLAGS/LDFLAGS/PKG_CONFIG_PATH 定位，
+# 运行时由各共享库自身的 RUNPATH 指回前缀（RUNPATH 不向下传递，依赖方各自携带）。
 export CPPFLAGS="-I$PKG_PREFIX/include"
 export LDFLAGS="-L$PKG_PREFIX/lib -Wl,-rpath,$PKG_PREFIX/lib"
 export PKG_CONFIG_PATH="$PKG_PREFIX/lib/pkgconfig"
+# meson 的 cc.find_library（bz2 / 可选 backtrace）走编译器库搜索路径，额外兜底
+export LIBRARY_PATH="$PKG_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export CPATH="$PKG_PREFIX/include${CPATH:+:$CPATH}"
 
-# el7 的 postgresql-devel（9.2）不提供 libpq.pc，Meson 的 dependency('libpq')
-# 只认 pkg-config；缺文件时按 pg_config/默认系统目录补一个仅本次构建可见的 .pc。
-if ! pkg-config --exists libpq; then
-  mkdir -p "$SOURCE_ROOT/pkgconfig"
-  libpq_libdir=$(pg_config --libdir 2>/dev/null || echo /usr/lib64)
-  libpq_includedir=$(pg_config --includedir 2>/dev/null || echo /usr/include)
-  cat > "$SOURCE_ROOT/pkgconfig/libpq.pc" <<EOF
-prefix=/usr
-exec_prefix=\${prefix}
-libdir=${libpq_libdir}
-includedir=${libpq_includedir}
-Name: libpq
-Description: PostgreSQL libpq library
-Version: 9.2
-Libs: -L\${libdir} -lpq
-Cflags: -I\${includedir}
-EOF
-  export PKG_CONFIG_PATH="$PKG_CONFIG_PATH:$SOURCE_ROOT/pkgconfig"
-fi
+vendor_fetch_pgbackrest_all "$SOURCE_ROOT"
 
+# 依赖按被依赖顺序编译：openssl/zlib/bzip2 复用 python 的构建函数，
+# 其余（lz4/zstd/libxml2/libssh2/libpq）见 lib/vendor.sh。
+build_openssl_shared_python "$PGBR_OPENSSL_DIR" "$PKG_PREFIX"
+build_zlib_python "$PGBR_ZLIB_DIR" "$PKG_PREFIX"
+build_bzip2_python "$PGBR_BZIP2_DIR" "$PKG_PREFIX"
+build_lz4_shared "$PGBR_LZ4_DIR" "$PKG_PREFIX"
+build_zstd_shared "$PGBR_ZSTD_DIR" "$PKG_PREFIX"
+build_libxml2_shared "$PGBR_LIBXML2_DIR" "$PKG_PREFIX"
+build_libssh2_shared "$PGBR_LIBSSH2_DIR" "$PKG_PREFIX"
+build_libpq_shared "$PGBR_LIBPQ_DIR" "$PKG_PREFIX"
+
+# Meson 只经 pkg-config 探测依赖；逐个确认 .pc 已装进前缀，避免静默关闭功能
+for pc in openssl zlib liblz4 libzstd libxml-2.0 libssh2 libpq; do
+  pkg-config --exists "$pc" || die "前缀缺少 pkg-config 文件: ${pc}"
+done
+
+BUILD_DIR="$SOURCE_ROOT/build-$PKG"
+# libssh2 / libzstd 强制启用（已在前缀内构建）；libsystemd 关闭（不引入 systemd 运行时依赖）
 "${MESON[@]}" setup "$BUILD_DIR" "$SOURCE_ROOT/$SOURCE_DIR_NAME" \
   --prefix="$PKG_PREFIX" \
+  --libdir=lib \
   --buildtype=release \
-  -Dconfigdir=/etc/pgbackrest
+  -Dconfigdir=/etc/pgbackrest \
+  -Dlibsystemd=disabled \
+  -Dlibssh2=enabled \
+  -Dlibzstd=enabled
 ninja -C "$BUILD_DIR" -j"$(nproc_jobs)"
 ninja -C "$BUILD_DIR" install
 
 PGBACKREST_BIN="$PKG_PREFIX/bin/pgbackrest"
 [ -x "$PGBACKREST_BIN" ] || die "未找到 ${PGBACKREST_BIN}"
 
-# 确认无缺失动态依赖，且 OpenSSL 确实从前缀 lib 加载
+# 清理依赖安装附带的非运行时文件（libxml2 的 xmllint/xml2-config、libpq 静态库与示例配置）
+find "$PKG_PREFIX/bin" -mindepth 1 -maxdepth 1 ! -name pgbackrest -exec rm -rf -- {} +
+rm -rf "$PKG_PREFIX/share"
+rm -f "$PKG_PREFIX/lib/libpq.a"
+
 ldd "$PGBACKREST_BIN" >&2
-if ldd "$PGBACKREST_BIN" | grep -q 'not found'; then
+ldd_out=$(ldd "$PGBACKREST_BIN")
+if grep -q 'not found' <<< "$ldd_out"; then
   die "pgbackrest 存在缺失的动态依赖"
 fi
-openssl_libs=$(ldd "$PGBACKREST_BIN" | awk '/libssl\.so|libcrypto\.so/ {print $3}')
-[ -n "$openssl_libs" ] || die "未找到 OpenSSL 动态依赖（预期使用 vendored 共享库）"
-while IFS= read -r lib; do
+
+# 除前缀内共享库外，只允许 glibc 基础库与动态加载器；其余落到系统库即判失败。
+# ldd 给出的是加载器的实际解析结果，顺带校验各 vendored 共享库自带的 rpath 生效。
+while IFS= read -r line; do
+  case "$line" in
+    *"=>"*) lib=$(awk '{print $3}' <<< "$line") ;;
+    *) lib=$(awk '{print $1}' <<< "$line") ;;
+  esac
+  [ -n "$lib" ] || continue
   case "$lib" in
     "$PKG_PREFIX"/lib/*) ;;
-    *) die "OpenSSL 未从 ${PKG_PREFIX}/lib 加载: ${lib}" ;;
+    /*)
+      case "${lib##*/}" in
+        libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | libresolv.so.* | \
+          libgcc_s.so.* | libutil.so.* | ld-linux*.so.* | linux-vdso.so.*) ;;
+        *) die "pgbackrest 仍依赖系统库: ${line}" ;;
+      esac
+      ;;
+    *) die "pgbackrest 依赖来源异常: ${line}" ;;
   esac
-done <<< "$openssl_libs"
+done <<< "$ldd_out"
+
+# 预期动态依赖必须全部从 vendored 共享库加载
+for lib in libssl.so libcrypto.so libz.so libbz2.so liblz4.so libzstd.so libxml2.so libssh2.so libpq.so; do
+  path=$(awk -v n="$lib" 'index($1, n) == 1 && $2 == "=>" {print $3; exit}' <<< "$ldd_out")
+  [ -n "$path" ] || die "pgbackrest 未链接 ${lib}（预期使用前缀内 vendored 共享库）"
+  case "$path" in
+    "$PKG_PREFIX"/lib/*) ;;
+    *) die "${lib} 未从 ${PKG_PREFIX}/lib 加载: ${path}" ;;
+  esac
+done
 
 "$PGBACKREST_BIN" version >&2
 

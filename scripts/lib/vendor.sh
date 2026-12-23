@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# nginx / OpenResty / HAProxy 的 vendor 静态植入，以及 python 全档位自带的
-# 运行时依赖（openssl/sqlite/zlib/bzip2/xz/libffi/readline/ncurses）。
+# nginx / OpenResty / HAProxy 的 vendor 静态植入，以及 python / pgbackrest 全档位自带的
+# 运行时依赖（openssl/sqlite/zlib/bzip2/xz/libffi/readline/ncurses，以及 pgbackrest 的
+# lz4/zstd/libxml2/libssh2/libpq）。
 # 由构建脚本在 source common.sh 之后 source；依赖 common.sh 的
 # fetch_source/extract_source/nproc_jobs 与 VENDOR_* 环境变量。
 # shellcheck disable=SC2164  # 调用方都启用 set -e，cd 失败会直接退出
@@ -367,4 +368,135 @@ build_readline_python() {
     ./configure --prefix="$prefix" --with-curses --enable-shared --disable-static
   make -j"$(nproc_jobs)" SHLIB_LIBS="-lncursesw"
   make install
+}
+
+# ---- pgbackrest 全档位自带依赖 ----
+# 与 python 复用 vendored openssl/zlib/bzip2；lz4/zstd/libxml2/libssh2/libpq 各自构建。
+# 全部以共享库装进同一 <prefix>/lib（.pc 进 <prefix>/lib/pkgconfig），并自带指回前缀的
+# rpath（RUNPATH 不向下传递，自带库之间的依赖由依赖方自己带）。
+
+vendor_require_pgbackrest_env() {
+  : "${VENDOR_OPENSSL:?缺少 VENDOR_OPENSSL}"
+  : "${VENDOR_OPENSSL_URL:?缺少 VENDOR_OPENSSL_URL}"
+  : "${VENDOR_ZLIB_PACKAGE:?缺少 VENDOR_ZLIB_PACKAGE}"
+  : "${VENDOR_ZLIB_VERSION:?缺少 VENDOR_ZLIB_VERSION}"
+  : "${VENDOR_ZLIB_URL:?缺少 VENDOR_ZLIB_URL}"
+  : "${VENDOR_ZLIB_DIR:?缺少 VENDOR_ZLIB_DIR}"
+  : "${VENDOR_BZIP2:?缺少 VENDOR_BZIP2}"
+  : "${VENDOR_BZIP2_URL:?缺少 VENDOR_BZIP2_URL}"
+  : "${VENDOR_LZ4:?缺少 VENDOR_LZ4}"
+  : "${VENDOR_LZ4_URL:?缺少 VENDOR_LZ4_URL}"
+  : "${VENDOR_ZSTD:?缺少 VENDOR_ZSTD}"
+  : "${VENDOR_ZSTD_URL:?缺少 VENDOR_ZSTD_URL}"
+  : "${VENDOR_LIBXML2:?缺少 VENDOR_LIBXML2}"
+  : "${VENDOR_LIBXML2_URL:?缺少 VENDOR_LIBXML2_URL}"
+  : "${VENDOR_LIBSSH2:?缺少 VENDOR_LIBSSH2}"
+  : "${VENDOR_LIBSSH2_URL:?缺少 VENDOR_LIBSSH2_URL}"
+  : "${VENDOR_LIBPQ:?缺少 VENDOR_LIBPQ}"
+  : "${VENDOR_LIBPQ_URL:?缺少 VENDOR_LIBPQ_URL}"
+}
+
+# vendor_fetch_pgbackrest_all <源码根目录>
+# 下载并解压 pgbackrest 自带的 8 个依赖，导出 PGBR_*_DIR 供各自 build_* 使用。
+vendor_fetch_pgbackrest_all() {
+  local root="$1"
+  cd "$root"
+
+  fetch_source "$VENDOR_OPENSSL_URL" "openssl-$VENDOR_OPENSSL.tar.gz" openssl
+  extract_source "openssl-$VENDOR_OPENSSL.tar.gz" "$root"
+
+  fetch_source "$VENDOR_ZLIB_URL" "$VENDOR_ZLIB_DIR.tar.gz" "$VENDOR_ZLIB_PACKAGE"
+  extract_source "$VENDOR_ZLIB_DIR.tar.gz" "$root"
+
+  fetch_source "$VENDOR_BZIP2_URL" "bzip2-$VENDOR_BZIP2.tar.gz" bzip2
+  extract_source "bzip2-$VENDOR_BZIP2.tar.gz" "$root"
+
+  fetch_source "$VENDOR_LZ4_URL" "lz4-$VENDOR_LZ4.tar.gz" lz4
+  extract_source "lz4-$VENDOR_LZ4.tar.gz" "$root"
+
+  fetch_source "$VENDOR_ZSTD_URL" "zstd-$VENDOR_ZSTD.tar.gz" zstd
+  extract_source "zstd-$VENDOR_ZSTD.tar.gz" "$root"
+
+  fetch_source "$VENDOR_LIBXML2_URL" "libxml2-$VENDOR_LIBXML2.tar.xz" libxml2
+  extract_source "libxml2-$VENDOR_LIBXML2.tar.xz" "$root"
+
+  fetch_source "$VENDOR_LIBSSH2_URL" "libssh2-$VENDOR_LIBSSH2.tar.gz" libssh2
+  extract_source "libssh2-$VENDOR_LIBSSH2.tar.gz" "$root"
+
+  fetch_source "$VENDOR_LIBPQ_URL" "postgresql-$VENDOR_LIBPQ.tar.gz" libpq
+  extract_source "postgresql-$VENDOR_LIBPQ.tar.gz" "$root"
+
+  PGBR_OPENSSL_DIR="$root/openssl-$VENDOR_OPENSSL"
+  PGBR_ZLIB_DIR="$root/$VENDOR_ZLIB_DIR"
+  PGBR_BZIP2_DIR="$root/bzip2-$VENDOR_BZIP2"
+  PGBR_LZ4_DIR="$root/lz4-$VENDOR_LZ4"
+  PGBR_ZSTD_DIR="$root/zstd-$VENDOR_ZSTD"
+  PGBR_LIBXML2_DIR="$root/libxml2-$VENDOR_LIBXML2"
+  PGBR_LIBSSH2_DIR="$root/libssh2-$VENDOR_LIBSSH2"
+  PGBR_LIBPQ_DIR="$root/postgresql-$VENDOR_LIBPQ"
+}
+
+# build_lz4_shared <源码目录> <前缀>：只装共享库与头文件（BUILD_STATIC=no 跳过 liblz4.a）。
+build_lz4_shared() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  make -C lib -j"$(nproc_jobs)" BUILD_STATIC=no lib-release
+  make -C lib PREFIX="$prefix" BUILD_STATIC=no install
+}
+
+# build_zstd_shared <源码目录> <前缀>：只有共享库需要 rtld，静态库不构建。
+build_zstd_shared() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  make -C lib -j"$(nproc_jobs)" libzstd-release
+  make -C lib PREFIX="$prefix" install-pc install-shared install-includes
+}
+
+# build_libxml2_shared <源码目录> <前缀>
+# 2.15.4 仍带 autotools；el7/el8 的 python3 3.6 跑不了它要求的 meson >= 0.61。
+# ICU/Python/lzma 不启用，zlib 经前缀的 zlib.pc 探测（libxml2.so 需要自带 rpath 才能
+# 运行时命前缀内 libz，RUNPATH 不向下传递）。
+build_libxml2_shared() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CPPFLAGS="-I$prefix/include" \
+    LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib" \
+    PKG_CONFIG_PATH="$prefix/lib/pkgconfig" \
+    ./configure --prefix="$prefix" --disable-static --enable-shared \
+      --without-python --without-icu --without-modules --without-debug \
+      --without-readline --without-history
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_libssh2_shared <源码目录> <前缀>
+# 加密后端固定 OpenSSL、压缩固定 zlib，均从前缀探测；关掉示例与测试。
+build_libssh2_shared() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CPPFLAGS="-I$prefix/include" \
+    LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib" \
+    PKG_CONFIG_PATH="$prefix/lib/pkgconfig" \
+    ./configure --prefix="$prefix" \
+      --with-crypto=openssl --with-libz \
+      --disable-static --enable-shared \
+      --disable-examples-build --disable-docker-tests --disable-sshd-tests
+  make -j"$(nproc_jobs)"
+  make install
+}
+
+# build_libpq_shared <源码目录> <前缀>
+# 只编 PostgreSQL 的 src/interfaces/libpq：顶层 configure 生成配置头文件，
+# make 只跑 libpq 子目录（SHLIB_PREREQS 会先构建 src/port 与 src/common 的 shlib 库），
+# 安装 libpq.so.5、libpq-fe.h 与 libpq.pc。
+build_libpq_shared() {
+  local dir="$1" prefix="$2"
+  cd "$dir"
+  CPPFLAGS="-I$prefix/include" \
+    LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib" \
+    PKG_CONFIG_PATH="$prefix/lib/pkgconfig" \
+    ./configure --prefix="$prefix" \
+      --with-openssl --without-readline --without-ldap --without-gssapi --without-zlib
+  make -C src/interfaces/libpq -j"$(nproc_jobs)"
+  make -C src/interfaces/libpq install
 }

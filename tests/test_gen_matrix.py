@@ -93,6 +93,19 @@ def test_python_matrix_carries_python_dep_vendor_fields(tmp_path, base_config):
             assert version in entry[f"vendor_{name}_url"]
 
 
+def test_pgbackrest_matrix_carries_embedded_dep_vendor_fields(tmp_path, base_config):
+    result = run_matrix(tmp_path, base_config, "pgbackrest")
+    include = result["matrix"]["include"]
+    assert include
+    for entry in include:
+        assert entry["vendor_openssl"]
+        assert entry["vendor_zlib_version"]
+        for name in ("bzip2", "lz4", "zstd", "libxml2", "libssh2", "libpq"):
+            version = entry[f"vendor_{name}"]
+            assert version
+            assert version in entry[f"vendor_{name}_url"]
+
+
 def test_entry_has_no_hash_fields_and_expands_go_url(tmp_path, base_config):
     result = run_matrix(tmp_path, base_config, "orchestrator")
     include = result["matrix"]["include"]

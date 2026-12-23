@@ -67,10 +67,21 @@ def main() -> int:
         )
         sqlite_version = vendor["sqlite"]["version"]
         sqlite_url_tpl = vendor["sqlite"]["url"]
-        # python 自带的其余依赖：与 sqlite 一样的单版本 + 可选按档位覆盖
+        # python / pgbackrest 自带的其余依赖：与 sqlite 一样的单版本 + 可选按档位覆盖
         # （versions 字典，或裸 version 字符串）
         py_deps = {}
-        for name in ("bzip2", "xz", "libffi", "readline", "ncurses"):
+        for name in (
+            "bzip2",
+            "xz",
+            "libffi",
+            "readline",
+            "ncurses",
+            "lz4",
+            "zstd",
+            "libxml2",
+            "libssh2",
+            "libpq",
+        ):
             dep = vendor[name]
             dep_version = pick(dep.get("versions", dep["version"]), os_name)
             dep_url_tpl = pick(dep.get("urls", {}), os_name) or dep["url"]
@@ -140,6 +151,16 @@ def main() -> int:
                         "vendor_readline_url": py_deps["readline"][1],
                         "vendor_ncurses": py_deps["ncurses"][0],
                         "vendor_ncurses_url": py_deps["ncurses"][1],
+                        "vendor_lz4": py_deps["lz4"][0],
+                        "vendor_lz4_url": py_deps["lz4"][1],
+                        "vendor_zstd": py_deps["zstd"][0],
+                        "vendor_zstd_url": py_deps["zstd"][1],
+                        "vendor_libxml2": py_deps["libxml2"][0],
+                        "vendor_libxml2_url": py_deps["libxml2"][1],
+                        "vendor_libssh2": py_deps["libssh2"][0],
+                        "vendor_libssh2_url": py_deps["libssh2"][1],
+                        "vendor_libpq": py_deps["libpq"][0],
+                        "vendor_libpq_url": py_deps["libpq"][1],
                         "oss_prefix": oss.get("prefix", ""),
                     }
                 )
