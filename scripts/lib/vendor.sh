@@ -496,7 +496,9 @@ build_libpq_shared() {
     LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib" \
     PKG_CONFIG_PATH="$prefix/lib/pkgconfig" \
     ./configure --prefix="$prefix" \
-      --with-openssl --without-readline --without-ldap --without-gssapi --without-zlib
+      --with-openssl --without-readline --without-ldap --without-gssapi \
+      --without-zlib --without-icu --without-lz4 --without-zstd \
+      --without-systemd --disable-nls
   make -C src/interfaces/libpq -j"$(nproc_jobs)"
   make -C src/interfaces/libpq install
 }
