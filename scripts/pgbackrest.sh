@@ -21,7 +21,7 @@ SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
 
 configure_repos
-install_packages gcc gcc-c++ make tar gzip xz ca-certificates python3
+install_packages gcc gcc-c++ make tar gzip xz ca-certificates perl python3
 if [ "${TARGET_OS}" = "el7" ]; then
   install_packages pkgconfig
   # pgBackRest 需要 C11；系统 gcc 4.8.5 不满足，切 SCLo devtoolset-10（含 g++ 供 ninja 自举）
@@ -87,6 +87,26 @@ BUILD_DIR="$SOURCE_ROOT/build-$PKG"
 export CPPFLAGS="-I$PKG_PREFIX/include"
 export LDFLAGS="-L$PKG_PREFIX/lib -Wl,-rpath,$PKG_PREFIX/lib"
 export PKG_CONFIG_PATH="$PKG_PREFIX/lib/pkgconfig"
+
+# el7 的 postgresql-devel（9.2）不提供 libpq.pc，Meson 的 dependency('libpq')
+# 只认 pkg-config；缺文件时按 pg_config/默认系统目录补一个仅本次构建可见的 .pc。
+if ! pkg-config --exists libpq; then
+  mkdir -p "$SOURCE_ROOT/pkgconfig"
+  libpq_libdir=$(pg_config --libdir 2>/dev/null || echo /usr/lib64)
+  libpq_includedir=$(pg_config --includedir 2>/dev/null || echo /usr/include)
+  cat > "$SOURCE_ROOT/pkgconfig/libpq.pc" <<EOF
+prefix=/usr
+exec_prefix=\${prefix}
+libdir=${libpq_libdir}
+includedir=${libpq_includedir}
+Name: libpq
+Description: PostgreSQL libpq library
+Version: 9.2
+Libs: -L\${libdir} -lpq
+Cflags: -I\${includedir}
+EOF
+  export PKG_CONFIG_PATH="$PKG_CONFIG_PATH:$SOURCE_ROOT/pkgconfig"
+fi
 
 "${MESON[@]}" setup "$BUILD_DIR" "$SOURCE_ROOT/$SOURCE_DIR_NAME" \
   --prefix="$PKG_PREFIX" \
