@@ -501,4 +501,8 @@ build_libpq_shared() {
       --without-systemd --disable-nls
   make -C src/interfaces/libpq -j"$(nproc_jobs)"
   make -C src/interfaces/libpq install
+  # libpq-fe.h 依赖 postgres_ext.h，后者又包含 configure 生成的 pg_config_ext.h；
+  # libpq 的 install 目标不装这两个头（顶层 src/include install 才装），这里补进前缀。
+  install -m 644 "$dir/src/include/postgres_ext.h" \
+    "$dir/src/include/pg_config_ext.h" "$prefix/include/"
 }
