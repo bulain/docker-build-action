@@ -124,6 +124,10 @@ fi
 # 除前缀内共享库外，只允许 glibc 基础库与动态加载器；其余落到系统库即判失败。
 # ldd 给出的是加载器的实际解析结果，顺带校验各 vendored 共享库自带的 rpath 生效。
 while IFS= read -r line; do
+  # el7 的 vdso 行是 `linux-vdso.so.1 =>  (0x...)`（路径为空），先跳过
+  case "$line" in
+    *linux-vdso.so*) continue ;;
+  esac
   case "$line" in
     *"=>"*) lib=$(awk '{print $3}' <<< "$line") ;;
     *) lib=$(awk '{print $1}' <<< "$line") ;;
@@ -134,7 +138,7 @@ while IFS= read -r line; do
     /*)
       case "${lib##*/}" in
         libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | libresolv.so.* | \
-          libgcc_s.so.* | libutil.so.* | ld-linux*.so.* | linux-vdso.so.*) ;;
+          libgcc_s.so.* | libutil.so.* | ld-linux*.so.*) ;;
         *) die "pgbackrest 仍依赖系统库: ${line}" ;;
       esac
       ;;
