@@ -62,6 +62,17 @@ upstream:
       versions: ["8.4.0-7", "9.7.2-2"]
       # xtrabackup 额外发布 glibc2.39 档（el10 用），PS 没有
       extra_glibc_tiers: ["2.39"]
+      # arm64：Percona 不发布 aarch64 tarball，只发布官方 aarch64 RPM。下载 RPM 后
+      # 由 scripts/transforms/xtrabackup_tarball.py 重打包成与 x86_64 minimal 相同
+      # 的目录形态，落 OSS 名只把 arch 段改为 aarch64。tiers 的键是目标 glibc 档位，
+      # 值是官方 RPM 对应的 EL 版本（redhat/<el>/aarch64）。
+      repack:
+        - arch: arm64
+          transform: xtrabackup-tarball
+          min_version: "8.0.35-31"
+          tiers: {"2.28": "8", "2.34": "9", "2.39": "10"}
+          url: "https://downloads.percona.com/downloads/Percona-XtraBackup-{major_minor}/Percona-XtraBackup-{version}/binary/redhat/{el}/aarch64/percona-xtrabackup-{major_minor_nodot}-{version}.1.el{el}.aarch64.rpm"
+          filename: "percona-xtrabackup-{version}-Linux-aarch64.glibc{tier}-minimal.tar.gz"
 
     percona-xtrabackup-8.0:
       # 8.0 维护线独立组件（一组件一版本，同 rabbitmq 多主线拆法）：8.4 起砍掉
@@ -71,6 +82,14 @@ upstream:
       url: "https://downloads.percona.com/downloads/Percona-XtraBackup-{major_minor}/Percona-XtraBackup-{version}/binary/tarball/percona-xtrabackup-{version}-Linux-x86_64.glibc{tier}-minimal.tar.gz"
       versions: ["8.0.35-31"]
       tiers: ["2.17", "2.28", "2.34"]
+      # arm64 仅 el8/el9（无 el10/el7），同样由官方 aarch64 RPM 重打包
+      repack:
+        - arch: arm64
+          transform: xtrabackup-tarball
+          min_version: "8.0.35-31"
+          tiers: {"2.28": "8", "2.34": "9"}
+          url: "https://downloads.percona.com/downloads/Percona-XtraBackup-{major_minor}/Percona-XtraBackup-{version}/binary/redhat/{el}/aarch64/percona-xtrabackup-80-{version}.1.el{el}.aarch64.rpm"
+          filename: "percona-xtrabackup-{version}-Linux-aarch64.glibc{tier}-minimal.tar.gz"
 
     percona-toolkit:
       # toolkit 不分 glibc 档、不带 minimal 后缀，只有一个 _x86_64 包

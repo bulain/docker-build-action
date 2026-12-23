@@ -47,20 +47,29 @@ erlang 当前版本 `27.3.4.21`。如需一次构建多个版本，可用 `versi
 ## 上游原件镜像（Percona）
 
 Percona 官网下载慢，`scripts/upstream-percona.sh` 把 Percona Server / XtraBackup / Toolkit 的
-二进制 tarball 原样搬到 OSS，目标机改从 OSS 取。与上面的编译流程无关，不打包、不改名、不分档位。
+二进制 tarball 原样搬到 OSS，目标机改从 OSS 取。与上面的编译流程无关，不打包、不改名、不分档位；
+唯一例外是 XtraBackup arm64：Percona 不发布 aarch64 tarball，只发 aarch64 RPM，脚本下载官方 RPM
+后用 `scripts/transforms/xtrabackup_tarball.py` 重打包成与 x86_64 minimal tarball 同目录形态的
+`percona-xtrabackup-{version}-Linux-aarch64.glibc{tier}-minimal.tar.gz`（派生包，非上游原件）。
 
 - 配置：`config.yaml` 的 `upstream` 段；每个组件写**完整版本串**（含构建号，`9.7.2-2` 这种，无法从大版本推断）。
 - 当前镜像：percona-server 8.4.10-10 / 9.7.2-3，percona-xtrabackup 8.4.0-7 / 9.7.2-2（glibc 2.28 / 2.34，
   另有 2.39），percona-xtrabackup-8.0 8.0.35-31（独立维护线，glibc 2.17 / 2.28 / 2.34 覆盖 el7–el9；
-  8.0.35 的 tarball 只发到构建号 -31），percona-toolkit 3.7.0；均 x86_64 minimal。
+  8.0.35 的 tarball 只发到构建号 -31），percona-toolkit 3.7.0；以上均 x86_64 minimal。
+- XtraBackup arm64：由官方 aarch64 RPM 重打包为 x86_64 同形态 tarball（顶层 `<name>/bin`、`lib/private`、
+  `lib/plugin`、`include`、`man`；剔除 RPM 里的 `xtrabackup-debug`，保留 LICENSE，9.7 起带 `sbom/`）。
+  8.4 / 9.7 映射 glibc 2.28→el8、2.34→el9、2.39→el10；8.0 仅 el8 / el9（无 el7 / el10 arm64）。
+  注意产物不含 RPM 的测试套件（`percona-xtrabackup-*-test`），且运行时依赖 RPM 声明、但未打进
+  `lib/private` 的发行版共享库（如 openssl3/libstdc++/libaio/libgcrypt/libprocps/libev/libcurl）。
 - 触发：仅手动 `workflow_dispatch`；单组件入口（percona-server / percona-xtrabackup / percona-toolkit）
   可指定 `version` / `force`。XtraBackup 一个入口覆盖 9.7/8.4 与 8.0 两条主线：`version` 填完整串
   （如 `8.0.36-30`）时按 major.minor 收窄到命中的主线，留空同步两条主线的全部配置版本；
   不属于任何配置主线的版本回退到基础组件 `percona-xtrabackup` 临时镜像（不跟踪）。
   全量入口 `upstream-percona.yml` 只支持 `force`。
-- OSS 路径：`oss://{bucket}/linux/{原始文件名}` + 同名 `.sha256`。
+- OSS 路径：`oss://{bucket}/linux/{原始文件名}`；arm64 XtraBackup 为 `percona-xtrabackup-{version}-Linux-aarch64.glibc{tier}-minimal.tar.gz`；均带同名 `.sha256`。
 - 校验：Percona 不提供校验文件，`.sha256` 由脚本首次下载后自算（非官方值），重跑时与远端比对、不一致则告警。
-  下载后先做 `gzip -t` 完整性自检，拒绝 HTML 错误页；续传前按文件头丢弃错格式残片。
+  x86_64 下载后做 `gzip -t` 完整性自检；arm64 源 RPM 先按 RPM magic/结构校验再解包重打包；均拒绝 HTML 错误页；
+  续传前按文件头丢弃错格式残片。
 - 本地跑：`OSS_BUCKET=... OSS_ENDPOINT=... scripts/upstream-percona.sh --dry-run`（预演），
   去掉 `--dry-run` 前需 `ossutil` 可用且凭证就绪（环境变量或 `~/.ossutilconfig`）。
 

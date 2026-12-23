@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """把 config.yaml 的 upstream 段解析成待镜像文件清单。
 
-输出 JSON：{"files": [{"component", "version", "tier", "filename", "url"}], "count": N}
-tier 为空字符串表示该组件不分 glibc 档。
+输出 JSON：{"files": [{"component", "version", "arch", "tier", "filename", "url", "transform"}], "count": N}
+tier 为空字符串表示该组件不分 glibc 档；transform 为空表示原样镜像，非空表示下载源文件后
+由 upstream-percona.sh 调用对应转换器重打包（如 XtraBackup arm64 的 aarch64 RPM -> tarball）。
 
 --component 可重复；--version 覆盖版本：单候选直接覆盖，多候选（如
 percona-xtrabackup 与 percona-xtrabackup-8.0）按 major.minor 收窄，未命中
@@ -13,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import posixpath
+import re
 import sys
 
 import yaml
@@ -24,6 +26,14 @@ def major_minor(version: str) -> str:
     if len(parts) < 2:
         raise ValueError(f"版本号需要形如 8.4.10-10，实际为 {version}")
     return f"{parts[0]}.{parts[1]}"
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """粗粒度版本比较键：8.0.35-31 -> (8, 0, 35, 31)，用于 repack.min_version。"""
+    nums = tuple(int(x) for x in re.findall(r"\d+", version))
+    if not nums:
+        raise ValueError(f"无法比较版本号: {version}")
+    return nums
 
 
 def tiers_for(comp: dict, version: str, default_tiers: list[str]) -> list[str]:
@@ -145,23 +155,60 @@ def main() -> int:
                     {
                         "component": name,
                         "version": version,
+                        "arch": comp.get("arch", "amd64"),
                         "tier": tier,
                         "filename": posixpath.basename(url),
                         "url": url,
+                        "transform": "",
                     }
                 )
 
+            # 非原件重打包产物：上游只有 RPM 等别的形态，下载后转换成 tarball 再镜像。
+            # repack.tiers 是 {目标 glibc 档位: RPM 的 EL 版本} 映射。
+            for repack in comp.get("repack") or []:
+                min_version = repack.get("min_version")
+                if min_version and version_key(version) < version_key(str(min_version)):
+                    continue
+                rtiers = repack.get("tiers") or {}
+                if not rtiers:
+                    raise SystemExit(f"{name} 的 repack 缺少 tiers 映射")
+                for tier, el in rtiers.items():
+                    tier = str(tier)
+                    el = str(el)
+                    fmt = {
+                        "version": version,
+                        "major_minor": mm,
+                        "major_minor_nodot": mm.replace(".", ""),
+                        "tier": tier,
+                        "el": el,
+                    }
+                    url = repack["url"].format(**fmt)
+                    filename = repack["filename"].format(**fmt)
+                    files.append(
+                        {
+                            "component": name,
+                            "version": version,
+                            "arch": repack.get("arch", "arm64"),
+                            "tier": tier,
+                            "filename": filename,
+                            "url": url,
+                            "transform": repack["transform"],
+                        }
+                    )
+
     if args.tsv:
         for f in files:
-            # tier 为空时输出 "-"：连续制表符会被 bash read 折叠，字段会左移
+            # tier/transform 为空时输出 "-"：连续制表符会被 bash read 折叠，字段会左移
             print(
                 "\t".join(
                     [
                         f["component"],
                         f["version"],
+                        f["arch"],
                         f["tier"] or "-",
                         f["url"],
                         f["filename"],
+                        f["transform"] or "-",
                     ]
                 )
             )
@@ -169,7 +216,10 @@ def main() -> int:
 
     if args.dry_run:
         for f in files:
-            print(f"{f['component']}\t{f['version']}\t{f['tier'] or '-'}\t{f['filename']}")
+            print(
+                f"{f['component']}\t{f['version']}\t{f['arch']}\t"
+                f"{f['tier'] or '-'}\t{f['filename']}"
+            )
             print(f"  {f['url']}")
         print(f"共 {len(files)} 个文件", file=sys.stderr)
         return 0

@@ -1,6 +1,7 @@
 name: sync-percona-upstream
 
-# 可复用工作流：把 Percona 官网的二进制 tarball 镜像到 OSS。不编译，见 docs/adr/0003。
+# 可复用工作流：把 Percona 官网的二进制原件镜像到 OSS；XtraBackup arm64 由官方
+# aarch64 RPM 重打包成 x86_64 minimal 同形态 tarball 再上传。不编译，见 docs/adr/0003。
 # 由 percona-*.yml 入口与 upstream-percona.yml（全量）调用。
 
 on:

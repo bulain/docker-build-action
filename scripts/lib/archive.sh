@@ -8,6 +8,7 @@ archive_kind() {
     *.tar.gz|*.tgz|*.gz) printf 'gz' ;;
     *.tar.xz|*.txz|*.xz) printf 'xz' ;;
     *.zip|*.jar) printf 'zip' ;;
+    *.rpm) printf 'rpm' ;;
     *) printf '' ;;
   esac
 }
@@ -29,6 +30,14 @@ check_archive_integrity() {
         return 0
       fi
       ;;
+    rpm)
+      if command -v rpm >/dev/null 2>&1; then
+        rpm -K --nosignature "$file" >/dev/null 2>&1
+      else
+        # 没有 rpm 工具时只核对 lead magic；完整 payload 校验由重打包脚本完成
+        [ "$(od -An -tx1 -N4 "$file" 2>/dev/null | tr -d ' \n')" = "edabeedb" ]
+      fi
+      ;;
     *) return 0 ;;
   esac
 }
@@ -44,6 +53,7 @@ archive_header_ok() {
     gz) [ "${magic:0:4}" = "1f8b" ] ;;
     xz) [ "${magic:0:12}" = "fd377a585a00" ] ;;
     zip) [ "${magic:0:4}" = "504b" ] ;;
+    rpm) [ "${magic:0:8}" = "edabeedb" ] ;;
     *) return 0 ;;
   esac
 }

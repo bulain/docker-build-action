@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 把 Percona 官网的二进制 tarball 原样镜像到 OSS。
 #
-# 与 scripts/<pkg>.sh 的区别：这里不编译、不打包、不改名，只做「下载 + 上传 + 记录哈希」。
+# 与 scripts/<pkg>.sh 的区别：这里不编译、不改名，只做「下载 + 上传 + 记录哈希」。
+# 例外：XtraBackup arm64 上游只发 aarch64 RPM，由 transforms/xtrabackup_tarball.py
+# 重打包成与 x86_64 minimal tarball 同形态后上传（产物是派生包，不是上游原件）。
 # 本地与 CI 共用：凭证走环境变量，缺失时回落到 ossutil 自身的配置文件。
 #
 # 用法：
@@ -90,7 +92,8 @@ mkdir -p "$download_dir"
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 sync_one() {
-  local filename="$1" url="$2"
+  local filename="$1" url="$2" transform="${3:-}"
+  [ "$transform" = "-" ] && transform=""
   local key="oss://${OSS_BUCKET}/${oss_prefix}/${filename}"
   local dest="$download_dir/$filename"
   local status_file="$download_dir/.status-${filename}"
@@ -102,17 +105,60 @@ sync_one() {
     return 0
   fi
 
-  if [ -s "$dest" ] && ! archive_header_ok "$dest"; then
-    log "丢弃内容不符的未完成下载（上游可能返回了错误页）: $filename"
-    rm -f "$dest"
-  fi
-  oss_download "$url" "$dest" || return 1
-  [ -s "$dest" ] || { log "下载结果为空: $filename"; return 1; }
-  check_archive_integrity "$dest" || {
-    log "归档完整性自检失败（上游可能返回了错误页）: $filename"
-    rm -f "$dest"
-    return 1
-  }
+  local note="自算，上游未提供官方校验文件"
+  case "$transform" in
+    "")
+      if [ -s "$dest" ] && ! archive_header_ok "$dest"; then
+        log "丢弃内容不符的未完成下载（上游可能返回了错误页）: $filename"
+        rm -f "$dest"
+      fi
+      oss_download "$url" "$dest" || return 1
+      [ -s "$dest" ] || { log "下载结果为空: $filename"; return 1; }
+      check_archive_integrity "$dest" || {
+        log "归档完整性自检失败（上游可能返回了错误页）: $filename"
+        rm -f "$dest"
+        return 1
+      }
+      ;;
+    xtrabackup-tarball)
+      local source_filename="${url##*/}" src="$download_dir/${url##*/}"
+      if [ -s "$src" ] && ! archive_header_ok "$src"; then
+        log "丢弃内容不符的未完成下载（上游可能返回了错误页）: $source_filename"
+        rm -f "$src"
+      fi
+      if [ ! -s "$src" ]; then
+        oss_download "$url" "$src" || return 1
+      else
+        log "复用已下载源文件: $source_filename"
+      fi
+      [ -s "$src" ] || { log "下载结果为空: $source_filename"; return 1; }
+      check_archive_integrity "$src" || {
+        log "源 RPM 完整性自检失败（上游可能返回了错误页）: $source_filename"
+        rm -f "$src"
+        return 1
+      }
+      local tmpdir
+      tmpdir=$(mktemp -d "$download_dir/.repack.XXXXXX")
+      log "重打包: ${source_filename} -> ${filename}"
+      if ! "$python_bin" "$SCRIPT_DIR/transforms/xtrabackup_tarball.py" "$src" "$tmpdir/$filename"; then
+        log "重打包失败: ${source_filename}"
+        rm -rf "$tmpdir" "$src"
+        return 1
+      fi
+      check_archive_integrity "$tmpdir/$filename" || {
+        log "重打包产物完整性自检失败: ${filename}"
+        rm -rf "$tmpdir"
+        return 1
+      }
+      mv -f "$tmpdir/$filename" "$dest"
+      rm -rf "$tmpdir"
+      note="由官方 aarch64 RPM 重打包为 x86_64 minimal 同形态，自算 sha256"
+      ;;
+    *)
+      log "未知转换类型: ${transform}"
+      return 1
+      ;;
+  esac
 
   local sha
   sha=$(sha_of "$dest")
@@ -131,20 +177,23 @@ sync_one() {
   "$OSSUTIL" cp -f "$dest" "$key" "${oss_auth[@]}" || return 1
   "$OSSUTIL" cp -f "$dest.sha256" "$key.sha256" "${oss_auth[@]}" || return 1
   rm -f "$dest" "$dest.sha256"
+  [ "$transform" = "xtrabackup-tarball" ] && rm -f "$download_dir/${url##*/}"
 
   log "已上传: $key (sha256 ${sha})"
-  printf 'ok|%s|%s|%s|自算，上游未提供官方校验文件\n' "$filename" "$key" "$sha" > "$status_file"
+  printf 'ok|%s|%s|%s|%s\n' "$filename" "$key" "$sha" "$note" > "$status_file"
 }
 
 # ---------- 主循环 ----------
 failures=0
 results=()
 
-while IFS=$'\t' read -r comp ver tier url filename; do
+while IFS=$'\t' read -r comp ver arch tier url filename transform; do
+  [ "$arch" = "-" ] && arch=""
   [ "$tier" = "-" ] && tier=""
-  log "---- ${comp} ${ver} ${tier:-无档位} ----"
+  [ "$transform" = "-" ] && transform=""
+  log "---- ${comp} ${ver} ${arch:-无架构} ${tier:-无档位}${transform:+ [${transform}]} ----"
   status_file="$download_dir/.status-${filename}"
-  if sync_one "$filename" "$url"; then
+  if sync_one "$filename" "$url" "$transform"; then
     results+=("$(cat "$status_file")")
     rm -f "$status_file"
   else
@@ -171,7 +220,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       printf '| %s | `%s` | `%s` | `%s` |\n' "$st" "$file" "$key" "$sha"
     done
     echo ""
-    echo "> sha256 由本脚本首次下载后自算并上传为同名 \`.sha256\`；Percona 不提供独立校验文件。"
+    echo "> sha256 由本脚本首次下载后自算并上传为同名 \`.sha256\`；Percona 不提供独立校验文件。arm64 XtraBackup tarball 由官方 aarch64 RPM 重打包生成。"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 

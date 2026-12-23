@@ -45,3 +45,13 @@ def test_unknown_or_no_extension_is_not_an_archive(tmp_path):
     binary.write_bytes(b"\x7fELF")
     result = run_lib(f'kind=$(archive_kind "{binary}"); [ -z "$kind" ]')
     assert result.returncode == 0
+
+
+def test_rpm_header_detection(tmp_path):
+    rpm = tmp_path / "pkg.aarch64.rpm"
+    rpm.write_bytes(b"\xed\xab\xee\xdb" + b"\0" * 100)
+    assert run_lib(f'kind=$(archive_kind "{rpm}"); [ "$kind" = "rpm" ]').returncode == 0
+    assert run_lib(f'archive_header_ok "{rpm}"').returncode == 0
+    html = tmp_path / "error.rpm"
+    html.write_text("<!DOCTYPE html>")
+    assert run_lib(f'archive_header_ok "{html}"').returncode != 0
