@@ -21,9 +21,10 @@ SOURCE_ROOT="${BUILD_SOURCE_DIR:-/data/src}"
 mkdir -p "$SOURCE_ROOT" "$PKG_PREFIX"
 
 configure_repos
-# 构建工具：meson/ninja 用 python3 运行/自举；OpenSSL configure 需要 perl。
-# 各依赖均为发布包自带 configure/Makefile，不需要 autotools。
-install_packages gcc gcc-c++ make tar gzip xz ca-certificates perl python3
+# 构建工具：meson/ninja 用 python3 运行/自举；OpenSSL configure 需要 perl；
+# PostgreSQL 的 configure 强制检查 bison/flex。各依赖均为发布包自带 configure/Makefile，
+# 不需要 autotools。
+install_packages gcc gcc-c++ make tar gzip xz ca-certificates perl python3 bison flex
 if [ "${TARGET_OS}" = "el7" ]; then
   install_packages pkgconfig
   # pgBackRest 需要 C11；系统 gcc 4.8.5 不满足，切 SCLo devtoolset-10（含 g++ 供 ninja 自举）
