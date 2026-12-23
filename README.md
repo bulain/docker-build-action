@@ -1,6 +1,6 @@
 # docker-build-action
 
-从官方源码编译 nginx / OpenResty / valkey / redis / PostgreSQL / HAProxy / Orchestrator / Erlang / Python，
+从官方源码编译 nginx / OpenResty / valkey / redis / PostgreSQL / pgBackRest / HAProxy / Orchestrator / Erlang / Python，
 产出 el7–el10 × amd64/arm64 的 tar.gz；
 同时把 Percona、监控类（Alertmanager、Grafana、Alloy、VictoriaMetrics / VictoriaLogs 等）、中间件类
 （SILO / mcli、RustFS / RustFS CLI、RabbitMQ、Nacos）与 JDK 类（Adoptium Temurin 8 / 17 / 21 / 25）的上游发布件镜像到同一个 OSS。
@@ -34,9 +34,13 @@ OSS 前缀不走 Secrets，仍在 `config.yaml` 的 `oss.prefix`。
 - 手动指定版本：`workflow_dispatch` 的 `version` 输入覆盖配置值。
 - 覆盖 OSS 已有产物：手动触发时勾选 `force`；默认跳过已存在文件。
 
-当前状态：9 个包（nginx / openresty / valkey / redis / postgresql / haproxy / orchestrator / erlang / python）
+当前状态：10 个包（nginx / openresty / valkey / redis / postgresql / pgbackrest / haproxy / orchestrator / erlang / python）
 全部开启（`enabled: true`）；不需要的包把它的 `enabled` 改为 `false`。python 当前版本 `3.13.18`，
 覆盖 el7–el10；全档位自带 runtime 依赖（见「已知限制」）。
+
+pgbackrest 当前版本 `2.60.2`。2.54 起上游改用 Meson + Ninja 构建，脚本下载 meson / ninja 源码自行运行；
+全档位把 `vendor.openssl` 编成共享库装进 `/data/pgbackrest/lib` 并由 rpath 指回（el7 系统 OpenSSL 1.0.2
+不满足 >=1.1.1）；其余依赖动态链接系统库，目标机需安装对应 runtime 库（见「已知限制」）。
 
 erlang 当前版本 `27.3.4.21`。如需一次构建多个版本，可用 `version_matrix` 列出，矩阵会展开成「版本 × 档位 × 架构」。全档位静态植入 `vendor.openssl`（el8 用 3.0.22、el9/el10 用 3.5.9、el7 用 1.1.1w）编进 `crypto.so`（`--disable-dynamic-ssl-lib`），并静态植入 `vendor.ncurses` 的 `libtinfo.a` 保留 termcap；el8+ 另静态链接 `libstdc++`/`libgcc_s`（`libstdc++-static`），zlib 用 OTP 内置源码（`--enable-builtin-zlib`）。构建产物除 glibc 系外不再依赖目标机系统库。
 
@@ -162,6 +166,7 @@ scripts/redis.sh               redis 构建
 scripts/erlang.sh              Erlang/OTP 构建
 scripts/python.sh              CPython 构建（PGO；全档位自带依赖，el7 用 devtoolset-10）
 scripts/postgresql.sh          PostgreSQL 构建（含 contrib）
+scripts/pgbackrest.sh          pgBackRest 构建（Meson/Ninja；vendored 共享 OpenSSL）
 scripts/haproxy.sh             HAProxy 构建（同样静态植入四库）
 scripts/orchestrator.sh        Orchestrator 构建（Go + cgo/vendored sqlite）
 scripts/upstream-percona.sh    Percona 原件镜像同步（下载 -> 校验 -> OSS）
@@ -184,6 +189,7 @@ scripts/gen_matrix.py          config.yaml -> Actions matrix
 .github/workflows/erlang.yml   erlang 手动入口
 .github/workflows/python.yml   python 手动入口
 .github/workflows/postgresql.yml PostgreSQL 手动入口
+.github/workflows/pgbackrest.yml pgBackRest 手动入口
 .github/workflows/haproxy.yml  HAProxy 手动入口
 .github/workflows/orchestrator.yml Orchestrator 手动入口
 .github/workflows/_upstream-percona.yml Percona 原件镜像可复用工作流
@@ -239,6 +245,11 @@ python3 -m venv .venv
   （自带 jemalloc 在 el7 构建失败）。
 - PostgreSQL 链接系统动态库（openssl / readline / zlib / libicu / systemd），不做静态植入；
   目标机需已安装对应 runtime 库。el7 的 gcc 4.8.5 可以编译 17.x。
+- pgBackRest 使用 Meson + Ninja：构建脚本从 GitHub 下载 meson 与 ninja 源码在容器内运行/自举；
+  el7/el8 的 python3 是 3.6，选 meson 0.55.3（也是 pgBackRest 要求的最低版本），el9/el10 用 1.5.2。
+  el7 档位切 SCLo devtoolset-10（含 g++）。全档位把 `vendor.openssl` 编译为共享库存入
+  `/data/pgbackrest/lib`（rpath 指回）；libpq / libxml2 / liblz4 / zlib / bzip2 动态链接系统库，
+  libzstd / libssh2 / libsystemd 在 devel 包可用时自动启用，目标机需具备对应 runtime 库。
 - Python 3.13 全档位自带 runtime 依赖：openssl / zlib / bzip2 / xz(liblzma) / readline /
   ncurses 编译成共享库装进 `/data/python/lib`（rpath 指回），SQLite 3.54.1 与 libffi 3.5.2 编译成
   静态库分别链接进 `_sqlite3` 与 `_ctypes`；目标机除 glibc 系列（libc/libm/libpthread/libdl）外无需预装对应库。

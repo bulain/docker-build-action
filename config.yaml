@@ -696,6 +696,17 @@ packages:
       --with-icu
       --with-systemd
 
+  pgbackrest:
+    enabled: true
+    version: "2.60.2"
+    os: [el7, el8, el9, el10]
+    arches: [amd64, arm64]
+    install_prefix: "/data/pgbackrest"
+    # 2.54 起改用 Meson + Ninja 构建；release tag 带斜杠（release/2.60.2），
+    # 下载 URL 沿用 GitHub release 原路径
+    source_url: "https://github.com/pgbackrest/pgbackrest/releases/download/release/{version}/pgbackrest-{version}.tar.gz"
+    source_dir: "pgbackrest-{version}"
+
   haproxy:
     enabled: true
     version: "3.4.9"
